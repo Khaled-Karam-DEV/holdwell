@@ -472,6 +472,9 @@ class DemoRepo implements Repo, DemoControls {
   }
 
   @override
+  DateTime get serverNow => _now();
+
+  @override
   void Function() watch(void Function() changed) {
     _listeners.add(changed);
     return () => _listeners.remove(changed);

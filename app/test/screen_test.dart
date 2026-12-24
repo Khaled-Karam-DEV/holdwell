@@ -33,6 +33,8 @@ class _ErrorRepo implements Repo {
   @override
   Future<List<Booking>> mine() => inner.mine();
   @override
+  DateTime? get serverNow => inner.serverNow;
+  @override
   void Function() watch(void Function() changed) => inner.watch(changed);
   @override
   void setVisible(bool visible) => inner.setVisible(visible);

@@ -2,12 +2,24 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'repo.dart';
 import 'types.dart';
 
 const _pollEvery = Duration(seconds: 30);
+
+/// Long enough for our own action and its live notice to share one read.
+const _tellAfter = Duration(milliseconds: 300);
+
+/// Three digits are an HTTP status: the answer came from a gateway, not from the database.
+/// PGRST000 to PGRST003 say the API can't reach the database.
+int? _statusIn(String? code) {
+  if (code == null) return null;
+  if (RegExp(r'^PGRST00[0-3]$').hasMatch(code)) return 503;
+  return code.length == 3 ? int.tryParse(code) : null;
+}
 
 /// Checks that a configured Supabase URL is safe for the current build mode.
 /// Release builds allow HTTPS only; debug/profile allow HTTP for local Docker/emulator (`10.0.2.2`).
@@ -29,10 +41,11 @@ void validateSupabaseUrl(String url, {required bool isRelease}) {
 Object mapSupabaseError(Object error) {
   if (error is Refused) return error;
   if (error is PostgrestException) {
-    final p = Problem.of(error.message, code: error.code);
+    final p = Problem.of(error.message, code: error.code, status: _statusIn(error.code));
     if (p != null) return Refused(p);
     return error;
   }
+  if (error is AuthRetryableFetchException) return const Refused(Problem.offline);
   if (error is AuthException) {
     final status = int.tryParse(error.statusCode ?? '');
     if (status == 0 || (status ?? 0) >= 500) return const Refused(Problem.offline);
@@ -49,13 +62,40 @@ Object mapSupabaseError(Object error) {
   return error;
 }
 
+/// Reads the server's clock from the Date of every answer, so a wrong phone clock doesn't matter.
+class _ServerClock extends http.BaseClient {
+  final _inner = http.Client();
+  Duration? _ahead;
+
+  DateTime? get now => _ahead == null ? null : DateTime.now().toUtc().add(_ahead!);
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final answer = await _inner.send(request);
+    final date = answer.headers['date'];
+    if (date != null) {
+      try {
+        _ahead = HttpDate.parse(date).difference(DateTime.now());
+      } on HttpException {
+        // An unreadable date leaves the last good one.
+      }
+    }
+    return answer;
+  }
+
+  @override
+  void close() => _inner.close();
+}
+
 /// The real database behind the same [Repo] door as [DemoRepo].
 /// Keeps one [SupabaseClient], signs in anonymously once on first hold,
 /// refreshes every 30s only while visible, and re-reads on Realtime notices.
 class SupabaseRepo implements Repo {
-  SupabaseRepo._(this._client, this.slug);
+  SupabaseRepo._(this._client, this._serverClock, this.slug, this._timeout);
 
   final SupabaseClient _client;
+  final _ServerClock _serverClock;
+  final Duration _timeout;
   final String slug;
 
   final _listeners = <void Function()>{};
@@ -73,36 +113,35 @@ class SupabaseRepo implements Repo {
     required String url,
     required String publishableKey,
     required String slug,
+    Duration timeout = const Duration(seconds: 10),
   }) async {
     validateSupabaseUrl(url, isRelease: kReleaseMode);
     if (publishableKey.trim().isEmpty) {
       throw ArgumentError('Missing HOLDWELL_KEY');
     }
+    final serverClock = _ServerClock();
     await Supabase.initialize(
       url: url.trim(),
       publishableKey: publishableKey.trim(),
+      httpClient: serverClock,
       authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
     );
-    return SupabaseRepo._(Supabase.instance.client, slug.trim().isEmpty ? 'naseem' : slug.trim());
+    return SupabaseRepo._(Supabase.instance.client, serverClock, slug.trim().isEmpty ? 'naseem' : slug.trim(), timeout);
   }
 
   /// Single-flight anonymous sign-in: concurrent first taps share one session.
-  Future<void> _beSomeone() {
-    return _signingIn ??= () async {
-      try {
-        if (_client.auth.currentSession != null) return;
-        await _client.auth.signInAnonymously();
-      } catch (e) {
-        throw mapSupabaseError(e);
-      } finally {
-        _signingIn = null;
-      }
-    }();
+  Future<void> _beSomeone() async {
+    if (_client.auth.currentSession != null) return;
+    try {
+      await (_signingIn ??= _client.auth.signInAnonymously().timeout(_timeout).whenComplete(() => _signingIn = null));
+    } catch (e) {
+      throw mapSupabaseError(e);
+    }
   }
 
   Future<dynamic> _rpc(String fn, Map<String, dynamic> args) async {
     try {
-      return await _client.rpc<dynamic>(fn, params: args);
+      return await _client.rpc<dynamic>(fn, params: args).timeout(_timeout);
     } catch (e) {
       throw mapSupabaseError(e);
     }
@@ -110,7 +149,7 @@ class SupabaseRepo implements Repo {
 
   void _tell() {
     if (_disposed || _debounce != null) return;
-    _debounce = Timer(const Duration(milliseconds: 50), () {
+    _debounce = Timer(_tellAfter, () {
       _debounce = null;
       if (_disposed) return;
       for (final f in _listeners.toList()) {
@@ -122,9 +161,7 @@ class SupabaseRepo implements Repo {
   void _syncPoll() {
     final shouldPoll = !_disposed && _visible && _listeners.isNotEmpty;
     if (shouldPoll && _pollTimer == null) {
-      _pollTimer = Timer.periodic(_pollEvery, (_) {
-        if (_visible && !_disposed) _tell();
-      });
+      _pollTimer = Timer.periodic(_pollEvery, (_) => _tell());
     } else if (!shouldPoll && _pollTimer != null) {
       _pollTimer!.cancel();
       _pollTimer = null;
@@ -185,52 +222,40 @@ class SupabaseRepo implements Repo {
   @override
   Future<Booking> hold(Ask ask) async {
     await _beSomeone();
-    try {
-      final data = await _rpc('hold_time', {
-        'p_slug': slug,
-        'p_service': ask.serviceId,
-        'p_person': ask.personId,
-        'p_start': ask.start.toUtc().toIso8601String(),
-        'p_lang': ask.lang.name,
-        'p_request_id': ask.requestId,
-      });
-      return Booking.of(Map<String, dynamic>.from(data as Map));
-    } finally {
-      _tell();
-    }
+    final data = await _rpc('hold_time', {
+      'p_slug': slug,
+      'p_service': ask.serviceId,
+      'p_person': ask.personId,
+      'p_start': ask.start.toUtc().toIso8601String(),
+      'p_lang': ask.lang.name,
+      'p_request_id': ask.requestId,
+    });
+    _tell();
+    return Booking.of(Map<String, dynamic>.from(data as Map));
   }
 
   @override
   Future<Booking> confirm(String id, String name, String phone) async {
-    try {
-      final data = await _rpc('confirm_key', {
-        'p_id': id,
-        'p_name': name,
-        'p_phone': phone,
-      });
-      return Booking.of(Map<String, dynamic>.from(data as Map));
-    } finally {
-      _tell();
-    }
+    final data = await _rpc('confirm_key', {
+      'p_id': id,
+      'p_name': name,
+      'p_phone': phone,
+    });
+    _tell();
+    return Booking.of(Map<String, dynamic>.from(data as Map));
   }
 
   @override
   Future<void> letGo(String id) async {
-    try {
-      await _rpc('let_go', {'p_id': id});
-    } finally {
-      _tell();
-    }
+    await _rpc('let_go', {'p_id': id});
+    _tell();
   }
 
   @override
   Future<Booking> handBack(String id) async {
-    try {
-      final data = await _rpc('hand_back', {'p_id': id});
-      return Booking.of(Map<String, dynamic>.from(data as Map));
-    } finally {
-      _tell();
-    }
+    final data = await _rpc('hand_back', {'p_id': id});
+    _tell();
+    return Booking.of(Map<String, dynamic>.from(data as Map));
   }
 
   @override
@@ -242,6 +267,9 @@ class SupabaseRepo implements Repo {
       for (final row in data as List) Booking.of(Map<String, dynamic>.from(row as Map)),
     ];
   }
+
+  @override
+  DateTime? get serverNow => _serverClock.now;
 
   @override
   void Function() watch(void Function() changed) {

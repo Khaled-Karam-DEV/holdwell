@@ -10,7 +10,11 @@ abstract class Repo {
   Future<Booking> handBack(String id);
   Future<List<Booking>> mine();
 
+  /// The server's clock now, as its last answer told it. Null before the first answer.
+  DateTime? get serverNow;
+
   /// Subscribes to changes from the server or another action. Returns an unsubscribe callback.
+  /// Every action that worked is told here too, so nobody has to read again after one.
   void Function() watch(void Function() changed);
 
   /// Lets the repo pause periodic checks when the wall isn't visible.

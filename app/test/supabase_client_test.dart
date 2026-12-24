@@ -1,0 +1,296 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:holdwell/data/supabase_repo.dart';
+import 'package:holdwell/data/types.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// Answers like Supabase does, on this computer only.
+class _Server {
+  late final HttpServer _http;
+  int signUps = 0;
+
+  /// The function that was called, and whether the caller was signed in.
+  final calls = <(String, bool)>[];
+  final bodies = <String, Map<String, dynamic>>{};
+
+  /// A status and a body instead of the good answer. Status 0 means no answer at all.
+  final broken = <String, (int, String)>{};
+  Duration clockAhead = Duration.zero;
+  final joined = Completer<void>();
+  WebSocket? _live;
+  String? _topic, _joinRef;
+
+  String get url => 'http://127.0.0.1:${_http.port}';
+
+  Future<void> start() async {
+    _http = await HttpServer.bind('127.0.0.1', 0);
+    _http.listen(_answer);
+  }
+
+  Future<void> stop() => _http.close(force: true);
+
+  Future<void> _answer(HttpRequest q) async {
+    if (q.uri.path.endsWith('/websocket')) return _liveUpdates(await WebSocketTransformer.upgrade(q));
+    final name = q.uri.pathSegments.last;
+    final body = await utf8.decoder.bind(q).join();
+    calls.add((name, (q.headers.value('authorization') ?? '').contains('.')));
+    if (body.isNotEmpty) bodies[name] = jsonDecode(body) as Map<String, dynamic>;
+    final r = q.response..headers.date = DateTime.now().add(clockAhead);
+    final bad = broken[name];
+    if (bad?.$1 == 0) return;
+    r.statusCode = bad?.$1 ?? 200;
+    r.headers.contentType = bad == null ? ContentType.json : ContentType.html;
+    r.write(bad?.$2 ?? jsonEncode(_good(name)));
+    await r.close();
+  }
+
+  Object? _good(String name) => switch (name) {
+    'signup' => _session(),
+    'hold_time' || 'confirm_key' => _booking,
+    'my_keys' => [_booking],
+    'busy_times' => <Object>[],
+    _ => null,
+  };
+
+  static const _booking = {
+    'id': 'b1',
+    'service_id': 's',
+    'person_id': 'p',
+    'starts_at': '2027-01-13T13:00:00+00:00',
+    'ends_at': '2027-01-13T14:00:00+00:00',
+    'status': 'held',
+    'deposit_state': 'due',
+    'price': 60000,
+    'deposit_amount': 15000,
+    'hand_back_hours': 24,
+    'hold_until': '2027-01-12T13:00:00+00:00',
+    'name': '',
+    'phone': '',
+    'lang': 'en',
+    'made_at': '2027-01-12T12:50:00+00:00',
+  };
+
+  Map<String, Object> _session() {
+    signUps++;
+    String part(Object o) => base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
+    final id = 'a0000000-0000-4000-8000-00000000000$signUps';
+    final until = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+    return {
+      'access_token': [
+        part({'alg': 'HS256', 'typ': 'JWT'}),
+        part({'sub': id, 'exp': until, 'role': 'authenticated'}),
+        part('made up'),
+      ].join('.'),
+      'token_type': 'bearer',
+      'expires_in': 3600,
+      'expires_at': until,
+      'refresh_token': 'made-up-$signUps',
+      'user': {
+        'id': id,
+        'aud': 'authenticated',
+        'role': 'authenticated',
+        'created_at': '2027-01-01T00:00:00Z',
+        'app_metadata': <String, Object>{},
+        'user_metadata': <String, Object>{},
+        'is_anonymous': true,
+      },
+    };
+  }
+
+  void _liveUpdates(WebSocket socket) {
+    _live = socket;
+    socket.listen((raw) {
+      final [joinRef, ref, topic, event, _] = jsonDecode(raw as String) as List;
+      final changes = [
+        if (event == 'phx_join') {'id': 1, 'event': '*', 'schema': 'public', 'table': 'bookings'},
+      ];
+      socket.add(
+        jsonEncode([
+          joinRef,
+          ref,
+          topic,
+          'phx_reply',
+          {
+            'status': 'ok',
+            'response': {'postgres_changes': changes},
+          },
+        ]),
+      );
+      if (event == 'phx_join') {
+        _topic = topic as String;
+        _joinRef = joinRef as String?;
+        if (!joined.isCompleted) joined.complete();
+      }
+    });
+  }
+
+  void bookingChanged() => _live!.add(
+    jsonEncode([
+      _joinRef,
+      null,
+      _topic,
+      'postgres_changes',
+      {
+        'ids': [1],
+        'data': {
+          'type': 'INSERT',
+          'schema': 'public',
+          'table': 'bookings',
+          'commit_timestamp': '2027-01-12T12:50:00Z',
+          'columns': <Object>[],
+          'record': <String, Object>{},
+          'errors': null,
+        },
+      },
+    ]),
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late _Server server;
+  late SupabaseRepo repo;
+  final start = DateTime.utc(2027, 1, 13, 13);
+  Ask ask(String id) => Ask(serviceId: 's', personId: 'p', start: start, lang: Lang.ar, requestId: id);
+  Matcher refused(Problem p) => throwsA(isA<Refused>().having((e) => e.problem, 'problem', p));
+
+  Future<void> open() async {
+    HttpOverrides.global = null; // the test binding blocks even this computer
+    SharedPreferences.setMockInitialValues({});
+    server = _Server();
+    await server.start();
+    repo = await SupabaseRepo.open(
+      url: server.url,
+      publishableKey: 'made-up',
+      slug: 'naseem',
+      timeout: const Duration(milliseconds: 400),
+    );
+  }
+
+  Future<void> close() async {
+    repo.dispose();
+    await Supabase.instance.dispose();
+    await server.stop();
+  }
+
+  group('with a server', () {
+    setUp(open);
+    tearDown(close);
+
+    test('two first taps become one customer, and looking makes none', () async {
+      await repo.busy(start, start);
+      expect(await repo.mine(), isEmpty);
+      expect(server.signUps, 0);
+      await Future.wait([repo.hold(ask('1')), repo.hold(ask('2'))]);
+      expect(server.signUps, 1);
+      expect(server.calls.where((c) => c.$1 == 'hold_time'), everyElement(('hold_time', true)));
+      expect(await repo.mine(), hasLength(1));
+    });
+
+    test('a lost session signs in again', () async {
+      await repo.hold(ask('1'));
+      await repo.hold(ask('2'));
+      await Supabase.instance.client.auth.signOut(scope: SignOutScope.local);
+      await repo.hold(ask('3'));
+      expect(server.signUps, 2);
+      expect(server.calls.last, ('hold_time', true));
+    });
+
+    test('a sign-in that failed can be tried again', () async {
+      server.broken['signup'] = (503, '<html>busy</html>');
+      await expectLater(repo.hold(ask('1')), refused(Problem.offline));
+      server.broken.clear();
+      await repo.hold(ask('1'));
+      expect(server.signUps, 1);
+    });
+
+    test('a hold sends the request ID it was given', () async {
+      await repo.hold(ask('the-id'));
+      expect(server.bodies['hold_time'], {
+        'p_slug': 'naseem',
+        'p_service': 's',
+        'p_person': 'p',
+        'p_start': '2027-01-13T13:00:00.000Z',
+        'p_lang': 'ar',
+        'p_request_id': 'the-id',
+      });
+    });
+
+    test('no answer ends as no connection, for a hold and for a sign-in', () async {
+      server.broken['signup'] = (0, '');
+      await expectLater(repo.hold(ask('1')), refused(Problem.offline));
+      server.broken.clear();
+      await repo.hold(ask('1'));
+      server.broken['hold_time'] = (0, '');
+      await expectLater(repo.hold(ask('2')), refused(Problem.offline));
+    });
+
+    test('a busy gateway or API is no connection, an unknown error is not', () async {
+      for (final bad in [
+        (502, '<html>Bad gateway</html>'),
+        (503, '<html>Busy</html>'),
+        (503, '{"code":"PGRST002","message":"Could not query the database","details":null,"hint":null}'),
+      ]) {
+        server.broken['busy_times'] = bad;
+        await expectLater(repo.busy(start, start), refused(Problem.offline));
+      }
+      server.broken['busy_times'] = (500, '{"code":"42703","message":"column x does not exist"}');
+      await expectLater(repo.busy(start, start), throwsA(isA<PostgrestException>()));
+    });
+
+    test('no network at sign-in is no connection', () async {
+      await server.stop();
+      await expectLater(repo.hold(ask('1')), refused(Problem.offline));
+    });
+
+    test('knows the server\'s clock from its answers', () async {
+      expect(repo.serverNow, isNull);
+      server.clockAhead = const Duration(minutes: 11);
+      await repo.busy(start, start);
+      final ahead = repo.serverNow!.difference(DateTime.now());
+      expect((ahead - const Duration(minutes: 11)).abs(), lessThan(const Duration(seconds: 2)));
+    });
+
+    test('tells once after an action and its live notice, and again for someone else\'s', () async {
+      var told = 0;
+      await repo.hold(ask('1')); // signed in, so there is somebody to send live updates to
+      repo.watch(() => told++);
+      await server.joined.future.timeout(const Duration(seconds: 5));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      told = 0;
+
+      await repo.confirm('b1', 'Mona', '');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      server.bookingChanged();
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(told, 1);
+
+      server.bookingChanged();
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(told, 2);
+    });
+  });
+
+  testWidgets('checks every 30 seconds, but not while the wall is hidden', (t) async {
+    await t.runAsync(open);
+    var told = 0;
+    final stop = repo.watch(() => told++);
+    await t.pump(const Duration(seconds: 31));
+    expect(told, 1);
+    repo.setVisible(false);
+    await t.pump(const Duration(minutes: 5));
+    expect(told, 1);
+    repo.setVisible(true);
+    await t.pump(const Duration(seconds: 31));
+    expect(told, 2);
+    stop();
+    await t.pump(const Duration(minutes: 5));
+    expect(told, 2);
+    await t.runAsync(close);
+  });
+}

@@ -29,6 +29,10 @@ void main() {
 
     // Network/timeout/5xx -> offline.
     expect(
+      mapSupabaseError(AuthRetryableFetchException(message: 'SocketException: Failed host lookup')),
+      isA<Refused>().having((e) => e.problem, 'problem', Problem.offline),
+    );
+    expect(
       mapSupabaseError(const SocketException('unreachable')),
       isA<Refused>().having((e) => e.problem, 'problem', Problem.offline),
     );
