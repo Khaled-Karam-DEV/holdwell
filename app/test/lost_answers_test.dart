@@ -325,6 +325,30 @@ void main() {
       expect((s.side is SidePick, s.problem, s.checking), (true, Problem.holdOver, false));
     });
 
+    test('that did arrive is not hidden by putting the key back', () async {
+      final s = await started();
+      await s.take(at, nadia);
+      line
+        ..loseConfirm = _offline
+        ..cut();
+      await s.confirm('Mona', '');
+      await s.putBack();
+      expect((s.side is SideHeld, s.checking, s.problem, s.working), (true, true, null, false));
+      line.mend();
+      await s.putBack();
+      expect((s.side is SideYours, s.checking, s.working), (true, false, false));
+    });
+
+    test('that never arrived lets the key go back', () async {
+      final s = await started();
+      await s.take(at, nadia);
+      line.failConfirm = _offline;
+      await s.confirm('Mona', '');
+      await s.putBack();
+      expect((s.side is SidePick, s.problem), (true, null));
+      expect(await saved(), isEmpty);
+    });
+
     test('that failed for an unknown reason says so and keeps the key', () async {
       final s = await started();
       await s.take(at, nadia);

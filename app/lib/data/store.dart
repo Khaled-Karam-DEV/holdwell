@@ -651,12 +651,19 @@ class WallStore extends ChangeNotifier {
     _notify();
     try {
       await repo.letGo(current.booking.id);
+      // The database keeps a paid key, so after a payment without an answer my keys knows which it was.
+      final booked = _confirmSent
+          ? (await repo.mine()).where((b) => b.id == current.booking.id && b.status == Status.booked).firstOrNull
+          : null;
       if (_disposed) return;
-      _showWall();
+      booked == null ? _showWall() : _showYours(booked);
+      _checking = false;
     } catch (e) {
       if (_disposed) return;
-      _problem = e is Refused ? e.problem : null;
-      _unexpectedError = e is! Refused;
+      _whyChecking = e is Refused ? e.problem : null;
+      _checking = _confirmSent && !_saidNo(e);
+      _problem = _checking ? null : _whyChecking;
+      _unexpectedError = !_checking && _whyChecking == null;
     }
     _working = false;
     _notify();
