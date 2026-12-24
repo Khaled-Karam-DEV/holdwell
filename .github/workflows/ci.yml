@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: true
 env:
   FLUTTER_VERSION: 3.44.2
+  FLUTTER_COMMIT: c9a6c484230f8b5e408ec57be1ef71dee1e77020
 jobs:
   checks:
     runs-on: ubuntu-24.04
@@ -55,6 +56,7 @@ jobs:
       - name: Install Flutter
         run: |
           git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_COMMIT"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter pub get --enforce-lockfile
       - run: ${{ matrix.run }}
