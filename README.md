@@ -10,6 +10,17 @@ Booking for a hair studio, where every free time is a key on the wall and a depo
 
 ![Holdwell: one key for each time](media/cover.png)
 
+## At a glance
+
+| | |
+| --- | --- |
+| **For** | A salon, clinic, trainer or consultant: anyone who sells time |
+| **The problem** | Empty chairs from people who book and don't come, and one time sold twice |
+| **Runs on** | Web, phone and desktop, English and Arabic |
+| **Built with** | React, TypeScript, Motion, Supabase (PostgreSQL) |
+| **Tested** | 89 automated checks, run on every push. [![CI](https://github.com/Khaled-Karam-DEV/holdwell/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Khaled-Karam-DEV/holdwell/actions/workflows/ci.yml) |
+| **About** | A personal project, with no client behind it |
+
 ## What's in it
 
 **The customer's side**
@@ -49,7 +60,7 @@ To use it with [Supabase](https://supabase.com):
 3. Create a user for the owner. The top of `seed.sql` has the line that gives them the shop.
 4. Copy `.env.example` to `.env.local` and fill in the address and the publishable key.
 
-Both the demo and Supabase sit behind one interface in `src/data/types.ts`. No screen knows which one it's using.
+Both the demo and Supabase sit behind one interface in `src/data/types.ts`. The customer's page and the desk don't know which one they're using.
 
 ## Tests
 
