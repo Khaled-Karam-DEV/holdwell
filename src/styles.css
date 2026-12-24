@@ -216,7 +216,8 @@ html[lang='ar'] .brand { letter-spacing: 0; }
 .piles h2 { font-size: 17px; font-weight: 500; line-height: 1.3; padding-bottom: 14px; border-bottom: 2px solid var(--ink); }
 .piles h2 b { display: block; font-size: 32px; margin-top: 4px; }
 .piles section > p { padding: 14px 0; }
-.piles li { display: flex; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); align-items: center; }
+.piles ul { perspective: 700px; }
+.piles li { transform-origin: 50% 0; display: flex; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); align-items: center; }
 .piles li span { flex: 1; display: grid; line-height: 1.35; min-width: 0; }
 .rules section { max-width: 860px; margin-top: 34px; }
 .rules h2 { font-size: 21px; margin-bottom: 8px; }

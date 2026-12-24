@@ -1,7 +1,7 @@
 // Tries to break the interface in a real browser.  node film/check.mjs [url]
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
-const url = process.argv[2] ?? 'http://localhost:5173/'
+const url = process.argv[2] ?? 'http://localhost:4173/'
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe' })
 const NOON = new Date('2027-01-12T09:19:00Z')
 let bad = 0

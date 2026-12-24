@@ -1,0 +1,75 @@
+# Holdwell
+
+Booking for a hair studio, where every free time is a key on the wall and a deposit makes it yours.
+
+[![Taking the 3:00 key, leaving the deposit, and hanging it back](media/preview.webp)](media/holdwell-promo.mp4)
+
+*Click the picture for the 31-second film, with sound.*
+
+![Holdwell: one key for each time](media/cover.png)
+
+## What's in it
+
+**The customer's side**
+- A wall of keys: one for each free time, coloured by the person who'll see you. An empty hook is a time that's gone.
+- Take a key and it's held for ten minutes, still tied to its hook. Leave the deposit and the cord goes. Leave it too long and the key goes back by itself.
+- What happens to the deposit is said before paying, not after.
+- Hang the key back in time and the deposit is returned.
+- English and Arabic, right to left included. Works on a phone, with a keyboard, and with reduced motion.
+
+**The desk**
+- The day on one board: a rail for each person, a key for each free half hour, a paper slip for each booking. New bookings land while you watch.
+- Book someone in by phone, take a key down for a break, mark who came and who didn't.
+- Where every deposit is: still held, kept, or sent back.
+- Prices, lengths, deposits and the hand-back rule. A booking keeps the rule it was made with.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+It starts on demo data kept in your browser, with no keys and no account. The first page shows the customer's phone and the desk side by side. Take a key on one and watch the other.
+
+The two sides are also at `#/book` and `#/desk`.
+
+## The database
+
+The rule a studio would lose money over is selling one time twice. In Postgres that's an exclusion constraint, so it holds whatever the app does: two bookings for one person can't overlap, even if both arrive at once.
+
+Prices, deadlines, holds and refunds are decided inside database functions, never by the browser. Row level security lets customers read their own bookings and nobody else's.
+
+To use it with [Supabase](https://supabase.com):
+
+1. Run `supabase/migrations/20270101000000_init.sql`, then `supabase/seed.sql`.
+2. Turn on anonymous sign-ins, so customers don't need an account.
+3. Create a user for the owner. The top of `seed.sql` has the line that gives them the shop.
+4. Copy `.env.example` to `.env.local` and fill in the address and the publishable key.
+
+Both the demo and Supabase sit behind one interface in `src/data/types.ts`. No screen knows which one it's using.
+
+## Tests
+
+```bash
+npm test                          # the rules
+npm run test:db                   # the real migration, in PGlite
+npm run build && npm run preview  # then, in another terminal:
+npm run test:ui                   # a real browser: fast taps, Back, reloads, eight widths, keyboard
+```
+
+`node supabase/tests/race.mjs` needs Docker. It sends forty customers after one time, all at once. One gets it.
+
+The browser tests use your own Chrome. Set `CHROME` if it isn't in the usual Windows folder.
+
+## Good to know
+
+- The studio, its people and its customers are invented.
+- **No money moves.** The payment is a demo: it asks for no card. The database has the function a payment webhook would call, but no payment provider is connected, and that step still needs a way to save the customer's name first.
+- It has been run against a local Supabase, not a hosted project.
+- One shop per address. There's no sign-up for shops.
+- A shop open past midnight isn't handled.
+- No reminders by message or email.
+- The film was made from the app itself, one frame at a time, with `film/shoot.mjs`.
+
+Built with React, TypeScript, Vite, Motion and Supabase.

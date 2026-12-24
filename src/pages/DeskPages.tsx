@@ -1,7 +1,9 @@
+import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { repo } from '../data/repo'
 import type { Booking, Person, Problem, Service, Shop } from '../data/types'
 import { useLive, why } from '../lib/hooks'
+import { slide, still } from '../lib/motion'
 import { MIN } from '../lib/time'
 import { useSay } from '../lib/words'
 import { Lozenge } from '../parts/Fob'
@@ -27,9 +29,9 @@ export function Deposits({ people, services }: Data) {
           <section key={title}>
             <h2>{title}<b className="num">{f.money(list.reduce((n, b) => n + b.depositAmount, 0))}</b></h2>
             {!list.length && <p className="soft">{t.none}</p>}
-            <ul>{list.map((b) => (
-              <li key={b.id}><Lozenge tone={people.find((p) => p.id === b.personId)!.tone} /><span><strong>{b.name}</strong><small>{f.day(b.start)}, {services.find((s) => s.id === b.serviceId)?.name[lang]}</small></span><b className="num">{f.money(b.depositAmount)}</b></li>
-            ))}</ul>
+            <ul>{live.value && <AnimatePresence initial={false}>{list.map((b) => (
+              <motion.li key={b.id} layout={still() ? false : 'position'} initial={still() ? false : { rotateX: -90, opacity: 0 }} animate={{ rotateX: 0, opacity: 1 }} transition={slide}><Lozenge tone={people.find((p) => p.id === b.personId)!.tone} /><span><strong>{b.name}</strong><small>{f.day(b.start)}, {services.find((s) => s.id === b.serviceId)?.name[lang]}</small></span><b className="num">{f.money(b.depositAmount)}</b></motion.li>
+            ))}</AnimatePresence>}</ul>
           </section>
         ))}
       </div>
