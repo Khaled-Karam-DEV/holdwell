@@ -80,9 +80,28 @@ const jobs = [
     await Promise.all([a, b].map((p) => p.getByRole('button', { name: 'Nadia', exact: true }).click()))
     await Promise.all([a, b].map((p) => p.locator('[aria-label="Take the 3:00 key, with Nadia"]').waitFor()))
     await Promise.all([a, b].map((p) => p.evaluate(() => document.querySelector('[aria-label^="Take the 3:00"]')?.click())))
-    await a.waitForTimeout(900)
-    assert.equal((await saved(a)).length, 1)
-    assert.equal((await held(a).count()) + (await held(b).count()), 1)
+    const state = async (p) => {
+      const h = await held(p).count()
+      const note = (await p.locator('.note').innerText().catch(() => '')).trim()
+      const bad = (await p.locator('.bad').allInnerTexts().catch(() => [])).map((s) => s.trim()).filter(Boolean).join('; ')
+      const heading = (await p.locator('aside h1, aside h2').first().innerText().catch(() => '')).trim()
+      const taken = note.includes('Someone took that key first')
+      const text = `held=${h} h="${heading}" note="${note}"${bad ? ` alert="${bad}"` : ''}`
+      return { held: h, taken, text }
+    }
+    const deadline = Date.now() + 5000
+    while (Date.now() < deadline) {
+      const [sa, sb] = await Promise.all([state(a), state(b)])
+      if ((sa.held === 1 && sb.held === 0 && sb.taken) || (sb.held === 1 && sa.held === 0 && sa.taken)) break
+      await a.waitForTimeout(100)
+    }
+    const [sa, sb] = await Promise.all([state(a), state(b)])
+    const savedCount = (await saved(a)).length
+    const heldCount = sa.held + sb.held
+    const detail = `saved=${savedCount} held=${heldCount} | a: ${sa.text} | b: ${sb.text}`
+    assert.ok((sa.held === 1 && sb.taken) || (sb.held === 1 && sa.taken), `expected one held key and one taken message (${detail})`)
+    assert.equal(savedCount, 1, detail)
+    assert.equal(heldCount, 1, detail)
   }),
   test('the desk sees it land, and the cancel comes back', {}, async (open) => {
     const [desk, p] = [await open('#/desk'), await open('#/book')]
