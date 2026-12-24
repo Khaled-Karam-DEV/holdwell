@@ -12,7 +12,7 @@ void main() {
 
   group('the same hooks as the web page', () {
     for (final c in (wall['hooks'] as List).cast<Map<String, dynamic>>()) {
-      test(c['why'], () {
+      test(c['why'] as String, () {
         final page = pages[c['page']]!;
         final busy = [for (final b in (c['busy'] as List).cast<Map<String, dynamic>>()) Busy(b['personId'] as String, ms(b['start']), ms(b['end']))];
         final got = hooks(Clock(page.shop.timezone), page, page.services.firstWhere((s) => s.id == c['service']), day(c['day']), busy, ms(c['now']));
