@@ -8,6 +8,8 @@ permissions:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+env:
+  FLUTTER_VERSION: 3.44.2
 jobs:
   checks:
     runs-on: ubuntu-24.04
@@ -35,10 +37,31 @@ jobs:
           npm run preview -- --port 4173 --strictPort &
           curl --silent --fail --output /dev/null --retry 20 --retry-delay 1 --retry-connrefused http://localhost:4173/
           npm run test:ui
+  app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Release, because only that build throws unused code and pictures away.
+        run: ['flutter analyze && flutter test', 'flutter build apk --release']
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile
+      - run: ${{ matrix.run }}
   result:
     if: always()
-    needs: checks
+    needs: [checks, app]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - run: test "${{ needs.checks.result }}" = success
+      - run: test "${{ needs.checks.result }} ${{ needs.app.result }}" = "success success"

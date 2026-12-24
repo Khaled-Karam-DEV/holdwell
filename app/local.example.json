@@ -1,0 +1,5 @@
+{
+  "HOLDWELL_URL": "http://10.0.2.2:54321",
+  "HOLDWELL_KEY": "the publishable key, never the service key",
+  "HOLDWELL_SHOP": "naseem"
+}

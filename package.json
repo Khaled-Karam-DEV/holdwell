@@ -7,9 +7,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run src",
-    "test:db": "node --test supabase/tests/schema.test.mjs",
-    "test:ui": "node film/check.mjs"
+    "test": "vitest run src contract/",
+    "test:db": "node --test supabase/tests/schema.test.mjs supabase/tests/contract.test.mjs",
+    "test:ui": "node film/check.mjs",
+    "contract": "node contract/write.mjs"
   },
   "dependencies": {
     "@fontsource-variable/rubik": "^5.3.1",

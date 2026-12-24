@@ -2,7 +2,7 @@ export const TONES = ['#d63a28', '#1f4fc4', '#0c7a5b', '#8a3a8f']
 
 /** The ring sits here in the drawing, so everything swings and flies from this point. */
 export const W = 150, H = 212, RING = 16
-const shape = 'M75 30C82 30 86 33 91 39L143 107C149 115 149 123 143 131L91 199C81 211 69 211 59 199L7 131C1 123 1 115 7 107L59 39C64 33 68 30 75 30Z'
+export const shape = 'M75 30C82 30 86 33 91 39L143 107C149 115 149 123 143 131L91 199C81 211 69 211 59 199L7 131C1 123 1 115 7 107L59 39C64 33 68 30 75 30Z'
 
 /** A key tag: moulded plastic, one colour for each person. */
 export function Fob({ tone, label, name, keyed, back }: { tone: number; label?: string; name?: string; keyed?: boolean; back?: boolean }) {

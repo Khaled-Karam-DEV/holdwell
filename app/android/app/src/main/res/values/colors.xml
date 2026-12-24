@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- `wall` in contract/look.json, so the app opens on its own colour. -->
+    <color name="wall">#dbe4cb</color>
+</resources>

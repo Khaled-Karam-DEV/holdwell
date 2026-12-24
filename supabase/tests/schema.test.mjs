@@ -4,17 +4,7 @@
 import { test, before, beforeEach, after, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { readFileSync, readdirSync } from 'node:fs'
-import { PGlite } from '@electric-sql/pglite'
-import { btree_gist } from '@electric-sql/pglite/contrib/btree_gist'
-
-const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
-const migrations = readdirSync(new URL('../migrations', import.meta.url)).sort().map((f) => read(`../migrations/${f}`))
-const fresh = async (between = '') => {
-  const pg = await PGlite.create({ extensions: { btree_gist } })
-  for (const sql of [read('auth_stub.sql'), between, ...migrations]) await pg.exec(sql)
-  return pg
-}
+import { fresh, migrations, read } from './fresh.mjs'
 
 const [owner, rival, mona, tarek] = [1, 2, 3, 4].map((n) => `00000000-0000-0000-0000-00000000000${n}`)
 let db

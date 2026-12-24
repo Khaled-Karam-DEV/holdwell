@@ -1,0 +1,31 @@
+name: holdwell
+description: "Holdwell for the phone: take a key from the wall, keep it, and hang it back in time."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_local_notifications: 22.3.3
+  flutter_localizations:
+    sdk: flutter
+  shared_preferences: 2.5.6
+  supabase_flutter: 2.18.6
+  timezone: 0.11.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/OFL.txt
+  fonts:
+    - family: Rubik
+      fonts:
+        - asset: assets/Rubik.ttf
