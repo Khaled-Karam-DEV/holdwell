@@ -2,9 +2,9 @@
 
 Booking for a hair studio, where every free time is a key on the wall and a deposit makes it yours.
 
-[![Taking the 3:00 key, leaving the deposit, and hanging it back](media/preview.webp)](media/holdwell-promo.mp4)
+[![Taking the 3:00 key, leaving the deposit, and hanging it back](media/preview.webp)](https://github.com/Khaled-Karam-DEV/holdwell/raw/main/media/holdwell-promo.mp4)
 
-*Click the picture for the 32-second film, with sound.*
+*Click the picture to download the 32-second film, with sound (8 MB).*
 
 ![Holdwell: one key for each time](media/cover.png)
 
