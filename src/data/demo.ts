@@ -111,6 +111,7 @@ export function demoRepo(shelf: Shelf<Book> = browserShelf(KEY)): Repo & { someo
       const before = b.asked[ask.requestId]
       if (before) return find(b, before)
       if (b.bookings.filter((x) => x.status === 'held' && b.mine.includes(x.id)).length >= 3) refuse('too_many')
+      if (b.bookings.filter((x) => (x.status === 'held' || x.status === 'booked') && x.start > now && b.mine.includes(x.id)).length >= 5) refuse('too_many')
       const made = take(b, now, ask, {})
       b.mine.push(made.id)
       b.asked[ask.requestId] = made.id

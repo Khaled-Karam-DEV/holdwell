@@ -18,7 +18,7 @@ Booking for a hair studio, where every free time is a key on the wall and a depo
 | **The problem** | Empty chairs from people who book and don't come, and one time sold twice |
 | **Runs on** | Web, phone and desktop, English and Arabic |
 | **Built with** | React, TypeScript, Motion, Supabase (PostgreSQL) |
-| **Tested** | 89 automated checks, run on every push. [![CI](https://github.com/Khaled-Karam-DEV/holdwell/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Khaled-Karam-DEV/holdwell/actions/workflows/ci.yml) |
+| **Tested** | 96 automated checks, run on every push. [![CI](https://github.com/Khaled-Karam-DEV/holdwell/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Khaled-Karam-DEV/holdwell/actions/workflows/ci.yml) |
 | **About** | A personal project, with no client behind it |
 
 ## What's in it
@@ -56,7 +56,7 @@ Prices, deadlines, holds and refunds are decided inside database functions, neve
 To use it with [Supabase](https://supabase.com):
 
 1. Run `supabase/migrations/20270101000000_init.sql`, then `supabase/seed.sql`.
-2. Turn on anonymous sign-ins, so customers don't need an account.
+2. Turn on anonymous sign-ins, so customers don't need an account. Keep their rate limit low: one customer can have five bookings to come, but every sign-in is a new customer.
 3. Create a user for the owner. The top of `seed.sql` has the line that gives them the shop.
 4. Copy `.env.example` to `.env.local` and fill in the address and the publishable key.
 
@@ -82,6 +82,7 @@ The browser tests use your own Chrome. Set `CHROME` if it isn't in the usual Win
 - It has been run against a local Supabase, not a hosted project.
 - One shop per address. There's no sign-up for shops.
 - A shop open past midnight isn't handled.
+- The customer's page has no CAPTCHA yet. Add one before opening it to the public.
 - No reminders by message or email.
 - The film was made from the app itself, one frame at a time, with `film/shoot.mjs`.
 

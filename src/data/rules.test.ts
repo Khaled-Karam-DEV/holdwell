@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { dayOf, instant, minuteOf, stamp, weekday, addDays, MIN } from '../lib/time'
-import { hooks, inTime } from './rules'
+import { daysOf, firstDay, hooks, inTime } from './rules'
 import { demoRepo as make } from './demo'
 import { memoryShelf } from './shelf'
 
@@ -26,6 +26,21 @@ describe('the clock is the shop\'s', () => {
   test('skips the hour that never happens, and takes the first of one that happens twice', () => {
     expect(instant('2027-03-28', 90, 'Europe/London')).toBeNull()
     expect(instant('2027-10-31', 90, 'Europe/London')).toBe(Date.UTC(2027, 9, 31, 0, 30))
+  })
+})
+
+describe('the days on show', () => {
+  test('today and as many more as the shop opens ahead, down to today alone', async () => {
+    const { shop } = await demoRepo().shop()
+    expect(daysOf({ ...shop, daysAhead: 0 }, '2027-01-12')).toEqual(['2027-01-12'])
+    expect(daysOf({ ...shop, daysAhead: 2 }, '2027-01-30')).toEqual(['2027-01-30', '2027-01-31', '2027-02-01'])
+  })
+  test('the desk opens on the next working day, and on today when nobody has hours', async () => {
+    const { people } = await demoRepo().shop(), idle = people.map((p) => ({ ...p, hours: p.hours.map(() => []) }))
+    expect(firstDay(people, '2027-01-12', 540)).toBe('2027-01-12') // Tuesday, before opening
+    expect(firstDay(people, '2027-01-10', 1200)).toBe('2027-01-12') // Sunday night, and Monday is off
+    expect(firstDay(idle, '2027-01-12', 540)).toBe('2027-01-12')
+    expect(firstDay([], '2027-01-12', 540)).toBe('2027-01-12')
   })
 })
 
@@ -77,6 +92,16 @@ describe('holding and paying', () => {
     const r = demoRepo()
     for (const h of [15, 16, 17]) await r.hold(ask(at('2027-01-21', h)))
     await no(r.hold(ask(at('2027-01-23', 17))), 'too_many')
+  })
+  test('five keys to come is the most, and hanging one back makes room', async () => {
+    const r = demoRepo(), keys = []
+    for (const h of [15, 16, 17]) keys.push(await r.confirm((await r.hold(ask(at('2027-01-21', h)))).id, 'Mariam', ''))
+    const { people, services, shop } = await r.shop(), day = '2027-01-23'
+    const next = async () => { const h = hooks(shop, people, services[1]!, day, await r.busy(at(day, 0), at(day, 24)), Date.now()).find((h) => h.free.length)!; return ask(h.at!, { personId: h.free[0] }) }
+    for (let i = 0; i < 2; i++) await r.confirm((await r.hold(await next())).id, 'Mariam', '')
+    await no(r.hold(await next()), 'too_many')
+    await r.handBack(keys[0]!.id)
+    await r.hold(await next())
   })
   test('a name is needed, and the deposit is paid once', async () => {
     const r = demoRepo()

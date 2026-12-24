@@ -203,6 +203,17 @@ describe('taking a time', () => {
     await runOut(b.id)
     await hold(s, at(1, 18), who)
   })
+  test('five to come in one shop is the most, and handing one back makes room', async () => {
+    const s = await open(), other = await open(), customer = randomUUID(), who = { who: customer }, mine = []
+    await db.query('insert into auth.users (id) values ($1)', [customer])
+    for (const h of [8, 10, 12, 14, 16]) mine.push(await booked(s, at(2, h), who))
+    await refused(hold(s, at(2, 18), who), 'too_many')
+    await hold(s, at(2, 18), { who: tarek }) // somebody else still can
+    await hold(other, at(2, 18), who)
+    await as(customer, 'select hand_back($1)', [mine[0].id])
+    await hold(s, at(2, 20), who)
+    await refused(hold(s, at(2, 22), who), 'too_many')
+  })
   test('a hold never outlasts the start', async () => {
     const s = await open()
     // Hours that begin on this very minute, so the next step is five minutes from now.
@@ -351,6 +362,14 @@ describe('the desk', () => {
     await refused(phone(s, at(1, 12.25)), 'closed')
     await refused(phone(s, at(9, 12)), 'closed')
     await refused(phone(s, at(-3, 12)), 'too_soon')
+  })
+  test('customers who delete their accounts don\'t get in each other\'s way, or the desk\'s', async () => {
+    const s = await open(), request = randomUUID(), gone = [randomUUID(), randomUUID()]
+    for (const [i, u] of gone.entries()) { await db.query('insert into auth.users (id) values ($1)', [u]); await booked(s, at(1, 8 + i * 2), { who: u, request }) }
+    for (const u of gone) await db.query('delete from auth.users where id = $1', [u])
+    const b = await phone(s, at(1, 14), { request })
+    assert.deepEqual([b.name, b.by_desk], ['Walk in', true])
+    assert.equal((await phone(s, at(1, 14), { request })).id, b.id)
   })
   test('blocked time can\'t be booked until it is opened again', async () => {
     const s = await open()

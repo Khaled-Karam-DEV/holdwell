@@ -1,11 +1,11 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { hooks, inTime, lastCall } from '../data/rules'
+import { daysOf, hooks, inTime, lastCall } from '../data/rules'
 import { repo } from '../data/repo'
 import type { Booking, Person, Problem, Service, Shop } from '../data/types'
 import { useLive, useNarrow, useNow, why } from '../lib/hooks'
 import { slide, still } from '../lib/motion'
-import { MIN, addDays, dayOf, instant, minuteOf, stamp } from '../lib/time'
+import { MIN, dayOf, instant, minuteOf, stamp } from '../lib/time'
 import { useSay } from '../lib/words'
 import { Cord, useFlight, useSwing } from '../parts/Flight'
 import { Fob, Lozenge } from '../parts/Fob'
@@ -14,12 +14,19 @@ import { Wall, rattle } from '../parts/Wall'
 type Side = { k: 'pick' } | { k: 'held' | 'yours'; b: Booking } | { k: 'mine' }
 const seatOf = (sel: string) => () => document.querySelector(sel)
 
-export function Customer({ shop, services, people }: { shop: Shop; services: Service[]; people: Person[] }) {
+type Data = { shop: Shop; services: Service[]; people: Person[] }
+
+export function Customer(data: Data) {
+  const { t, lang } = useSay()
+  return data.services.length ? <Choosing {...data} /> : <main className="wait"><h1>{data.shop.name[lang]}</h1><p>{t.noServices}</p></main>
+}
+
+function Choosing({ shop, services, people }: Data) {
   const { t, f, lang, setLang } = useSay()
   const narrow = useNarrow()
   const now = useNow(1000)
   const today = dayOf(now, shop.timezone)
-  const [what, setWhat] = useState(services[1]?.id ?? services[0].id)
+  const [what, setWhat] = useState((services[1] ?? services[0]!).id)
   const [who, setWho] = useState<string | null>(null)
   const [picked, setDay] = useState<string | null>(null)
   const [side, setSide] = useState<Side>({ k: 'pick' })
@@ -29,13 +36,12 @@ export function Customer({ shop, services, people }: { shop: Shop; services: Ser
   const working = useRef(false)
   const flight = useFlight()
 
-  const service = services.find((s) => s.id === what)!
+  const service = services.find((s) => s.id === what) ?? services[0]!
   const staff = people.filter((p) => p.services.includes(what) && (!who || p.id === who))
   const busy = useLive(() => repo.busy(Date.now() - 1440 * MIN, Date.now() + (shop.daysAhead + 2) * 1440 * MIN), [shop.daysAhead])
   const mine = useLive(() => repo.mine(), [])
   const minute = Math.floor(now / MIN)
-  const week = useMemo(() => Array.from({ length: shop.daysAhead }, (_, i) => {
-    const day = addDays(today, i)
+  const week = useMemo(() => daysOf(shop, today).map((day) => {
     const every = hooks(shop, staff, service, day, busy.value ?? [], minute * MIN)
     // Rails that are wholly in the past only push the free keys down.
     const ahead = every.findIndex((h) => h.at !== null && h.at > minute * MIN)

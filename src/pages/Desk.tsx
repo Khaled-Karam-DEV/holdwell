@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
-import { holds } from '../data/rules'
+import { firstDay, holds } from '../data/rules'
 import { repo } from '../data/repo'
 import type { Booking, Person, Problem, Service, Shop } from '../data/types'
 import { useLive, useNarrow, useNow, why } from '../lib/hooks'
@@ -56,9 +56,8 @@ function Board({ shop, services, people }: Data) {
   const narrow = useNarrow()
   const now = useNow(1000)
   const today = dayOf(now, shop.timezone)
-  const closes = (d: string) => Math.max(0, ...people.flatMap((p) => p.hours[weekday(d)].map((h) => h[1])))
   // Open on a day that still has something to do.
-  const [day, setDay] = useState(() => { let d = today; while (closes(d) <= (d === today ? minuteOf(now, shop.timezone) + 180 : 0)) d = addDays(d, 1); return d })
+  const [day, setDay] = useState(() => firstDay(people, today, minuteOf(now, shop.timezone)))
   const [open, setOpen] = useState<Open>(null)
   const start = instant(day, 0, shop.timezone) ?? instant(day, 60, shop.timezone)!
   const live = useLive(() => repo.bookings(start, start + 1440 * MIN), [start])
@@ -166,10 +165,10 @@ const Arrow = ({ back }: { back?: boolean }) => <svg viewBox="0 0 20 20" width="
 function useAct(done?: () => void) {
   const [bad, setBad] = useState<Problem | null>(null)
   const busy = useRef(false)
-  const act = async (work: () => Promise<unknown>) => {
+  const act = async (work: () => Promise<unknown>, then = done) => {
     if (busy.current) return
     busy.current = true; setBad(null)
-    try { await work(); done?.() } catch (e) { setBad(why(e)) } finally { busy.current = false }
+    try { await work(); then?.() } catch (e) { setBad(why(e)) } finally { busy.current = false }
   }
   return [act, bad] as const
 }
@@ -190,12 +189,12 @@ function One({ b, now, services, people, onShut }: { b: Booking; now: number; se
         {bad && <p className="bad" role="alert">{t.problem[bad]}</p>}
       </div>
       <div className="tray-do">
-        {b.status === 'blocked' && <button className="go" onClick={() => void act(() => repo.unblock(b.id)).then(onShut)}>{t.hangUp}</button>}
+        {b.status === 'blocked' && <button className="go" onClick={() => void act(() => repo.unblock(b.id), onShut)}>{t.hangUp}</button>}
         {b.serviceId && b.status !== 'held' && started && <>
           <button className="go" aria-pressed={b.status === 'came'} onClick={() => void act(() => repo.mark(b.id, 'came'))}>{t.didCome}</button>
           <button className="go pale" aria-pressed={b.status === 'missed'} onClick={() => void act(() => repo.mark(b.id, 'missed'))}>{t.didNot}{b.deposit !== 'none' && b.status !== 'missed' && <small>{t.keepsIt(m)}</small>}</button>
         </>}
-        {b.status === 'booked' && !started && <button className={sure ? 'go' : 'go pale'} onClick={() => (sure ? void act(() => repo.cancel(b.id)).then(onShut) : setSure(true))}>{sure ? t.cancelSure(b.name) : b.deposit === 'paid' ? t.cancelIt : t.cancelPlain}</button>}
+        {b.status === 'booked' && !started && <button className={sure ? 'go' : 'go pale'} onClick={() => (sure ? void act(() => repo.cancel(b.id), onShut) : setSure(true))}>{sure ? t.cancelSure(b.name) : b.deposit === 'paid' ? t.cancelIt : t.cancelPlain}</button>}
         <button className="text" onClick={onShut}>{t.shut}</button>
       </div>
     </>

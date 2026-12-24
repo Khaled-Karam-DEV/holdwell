@@ -32,6 +32,15 @@ export function hooks(shop: Shop, people: Person[], service: Service, day: strin
   return list
 }
 
+/** The days a customer can pick from: today, and as many more as the shop opens ahead. */
+export const daysOf = (shop: Shop, today: string) => Array.from({ length: shop.daysAhead + 1 }, (_, i) => addDays(today, i))
+
+/** The first day of the week ahead that still has something to do. With no hours at all, today. */
+export function firstDay(people: Person[], today: string, minute: number) {
+  const closes = (d: string) => Math.max(0, ...people.flatMap((p) => p.hours[weekday(d)].map((h) => h[1])))
+  return Array.from({ length: 8 }, (_, i) => addDays(today, i)).find((d) => closes(d) > (d === today ? minute + 180 : 0)) ?? today
+}
+
 /** Handing back this early returns the deposit. */
 export const inTime = (b: Pick<Booking, 'start' | 'handBackHours'>, now: number) => b.start - now >= b.handBackHours * 60 * MIN
 export const lastCall = (b: Pick<Booking, 'start' | 'handBackHours'>) => b.start - b.handBackHours * 60 * MIN

@@ -91,7 +91,8 @@ create table public.bookings (
   shop_id uuid not null references public.shops,
   service_id uuid,
   person_id uuid not null,
-  customer_id uuid references auth.users on delete set null, -- null when the desk made it
+  customer_id uuid references auth.users on delete set null, -- null when the desk made it, or the account is gone
+  by_desk boolean not null default false,
   starts_at timestamptz not null,
   ends_at timestamptz not null,
   status public.booking_status not null,
@@ -134,7 +135,7 @@ create index bookings_day on public.bookings (shop_id, starts_at);              
 create index bookings_person on public.bookings (shop_id, person_id);                                -- foreign key
 create index bookings_service on public.bookings (shop_id, service_id);                              -- foreign key
 create index bookings_holds on public.bookings (hold_until) where status = 'held';                   -- expiry
-create unique index bookings_desk_request on public.bookings (shop_id, request_id) where customer_id is null;
+create unique index bookings_desk_request on public.bookings (shop_id, request_id) where by_desk;
 
 
 -- Who can read what. Strangers read nothing here: they have shop_page and busy_times.
@@ -329,6 +330,12 @@ begin
   if not found then
     raise exception 'closed';
   end if;
+  -- And five to come in one shop, so nobody can take the whole wall.
+  if (select count(*) from public.bookings
+      where customer_id = v_uid and shop_id = v_shop.id and starts_at > now()
+        and (status = 'booked' or (status = 'held' and hold_until > now()))) >= 5 then
+    raise exception 'too_many';
+  end if;
 
   perform private.lock_person(p_person);
   perform private.expire_person(p_person);
@@ -445,7 +452,7 @@ begin
 
   perform private.lock_person(p_person);
   select * into b from public.bookings
-  where shop_id = v_service.shop_id and request_id = p_request_id and customer_id is null;
+  where shop_id = v_service.shop_id and request_id = p_request_id and by_desk;
   if found then
     return b;
   end if;
@@ -455,9 +462,9 @@ begin
   v_end := private.end_of(v_shop, v_service, p_person, p_start);
 
   insert into public.bookings (shop_id, service_id, person_id, starts_at, ends_at, status,
-    price, hand_back_hours, name, phone, lang, request_id)
+    price, hand_back_hours, name, phone, lang, request_id, by_desk)
   values (v_shop.id, v_service.id, p_person, p_start, v_end, 'booked',
-    v_service.price, v_shop.hand_back_hours, v_name, private.clean(p_phone, 40), p_lang, p_request_id)
+    v_service.price, v_shop.hand_back_hours, v_name, private.clean(p_phone, 40), p_lang, p_request_id, true)
   returning * into b;
   return b;
 exception when exclusion_violation then

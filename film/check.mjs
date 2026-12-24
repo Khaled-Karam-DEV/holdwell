@@ -145,6 +145,17 @@ const jobs = [
     await d.locator('.spare').nth(5).click(); await d.getByRole('button', { name: 'Take this key down' }).click(); await d.locator('.slip.blocked').click(); await d.getByRole('button', { name: 'Hang the key up again' }).click(); await d.locator('.slip.blocked').waitFor({ state: 'detached' })
     await d.getByRole('link', { name: 'Rules' }).click(); const row = d.locator('.row', { hasText: 'Cut and blow-dry' }); await row.getByLabel('Deposit').fill('900'); await row.getByRole('button').click(); await d.getByText('can\'t be more than').waitFor(); await row.getByLabel('Deposit').fill('200'); await row.getByRole('button').click(); await row.getByText('Saved').waitFor()
   }),
+  test('a cancel that comes too late says so, and stays open', {}, async (open) => {
+    const d = await open('#/desk'); await d.locator('.slip.booked').last().click(); await d.locator('.tray-do button').first().click()
+    await d.evaluate(() => { window.skip(9 * 36e5); document.querySelector('.tray-do button').click() })
+    await d.getByRole('alert').waitFor(); assert.match(await d.getByRole('alert').innerText(), /too late/)
+  }),
+  test('a shop that opens today only, and one with nothing to book', {}, async (open) => {
+    const change = async (p, how) => { await p.evaluate((how) => new Promise((done) => { indexedDB.open('holdwell').onsuccess = (e) => { const tx = e.target.result.transaction('it', 'readwrite'), it = tx.objectStore('it'); it.get(0).onsuccess = (g) => { const b = g.target.result; if (how === 'today') b.shop = { ...b.shop, daysAhead: 0 }; else b.services = []; it.put(b, 0) }; tx.oncomplete = () => done() } }), how); await p.close() }
+    await change(await open('#/book'), 'today'); const q = await open('#/book'); assert.equal(await q.locator('.days button').count(), 1); assert.ok(await q.locator('.seat:enabled').count())
+    await change(q, 'empty')
+    await (await open('#/book')).getByText('nothing to book here yet').waitFor()
+  }),
   test('offline is said out loud', {}, async (open, c) => { const p = await open('#/book'); await c.setOffline(true); await p.getByText('You\'re offline').waitFor(); await c.setOffline(false); await p.getByText('You\'re offline').waitFor({ state: 'detached' }) }),
   test('text has enough contrast, targets are big enough', phone, async (open) => {
     for (const to of ['#/book', '#/desk', '#/desk/deposits', '#/desk/rules']) {

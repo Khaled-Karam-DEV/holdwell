@@ -9,7 +9,7 @@ const en = {
   howPaid: (m: string) => `Take one, leave ${m}, and it's yours.`, howBack: (h: string) => `Hang it back ${h} before and your deposit comes back.`,
   noDeposit: 'No deposit', deposit: (m: string) => `${m} to hold it`,
   takeKey: (t: string, p: string) => `Take the ${t} key, with ${p}`, noKey: (t: string) => `${t}, no key left`,
-  closedDay: 'Closed this day', allGone: 'Every key is taken', nextFree: (d: string) => `Next free key: ${d}`,
+  noServices: 'There\'s nothing to book here yet.', closedDay: 'Closed this day', allGone: 'Every key is taken', nextFree: (d: string) => `Next free key: ${d}`,
   myKeys: 'My keys', noMine: 'No keys yet', noMineWhy: 'Take one from the wall and it will be kept here, in this browser.', back: 'Back',
   heldFor: 'Held for you', tied: 'It stays tied to the hook until the deposit is in.', tiedFree: 'It stays tied to the hook until you say who you are.',
   yourName: 'Your name', phone: 'Phone', phoneWhy: 'So the studio can reach you', optional: 'optional',
@@ -32,7 +32,7 @@ const en = {
   now: 'Now', loading: 'Getting the keys', oops: 'The wall didn\'t load', again: 'Try again', offlineBar: 'You\'re offline. The wall may be out of date.', language: 'Language',
   problem: {
     taken: 'Someone took that key first. The ones next to it may still be there.', too_soon: 'That time has already started.', closed: 'The studio isn\'t open then.', hold_over: 'The hold ran out, so the key went back on its hook. Take it again if it\'s still there.',
-    too_late: 'It\'s too late to change this one.', too_many: 'You\'re already holding three keys. Finish or put one back first.', no_name: 'Write a name so the key has an owner.', not_allowed: 'That isn\'t possible here.',
+    too_late: 'It\'s too late to change this one.', too_many: 'That\'s one key too many. You can hold three at a time and keep five. Finish one or hang one back first.', no_name: 'Write a name so the key has an owner.', not_allowed: 'That isn\'t possible here.',
     changed: 'Someone changed this while you were editing. Here\'s the new version.', bad_amount: 'The deposit can\'t be more than the price.', offline: 'No connection. Nothing was changed, so you can try again.',
   } as Record<Problem, string>,
 }
@@ -44,7 +44,7 @@ const ar: typeof en = {
   howPaid: (m) => `خد مفتاح، ادفع ${m}، والمعاد بقى بتاعك.`, howBack: (h) => `رجّعه قبل المعاد بـ ${h} والعربون يرجعلك.`,
   noDeposit: 'من غير عربون', deposit: (m) => `العربون ${m}`,
   takeKey: (t, p) => `خد مفتاح ${t} مع ${p}`, noKey: (t) => `${t}، مفيش مفتاح`,
-  closedDay: 'مقفول اليوم ده', allGone: 'كل المفاتيح اتاخدت', nextFree: (d) => `أقرب مفتاح فاضي: ${d}`,
+  noServices: 'لسه مفيش حاجة تتحجز هنا.', closedDay: 'مقفول اليوم ده', allGone: 'كل المفاتيح اتاخدت', nextFree: (d) => `أقرب مفتاح فاضي: ${d}`,
   myKeys: 'مفاتيحي', noMine: 'مفيش مفاتيح لسه', noMineWhy: 'خد مفتاح من الحيطة وهتلاقيه هنا، على المتصفح ده.', back: 'رجوع',
   heldFor: 'محجوز ليك', tied: 'هيفضل مربوط بمكانه لحد ما تدفع العربون.', tiedFree: 'هيفضل مربوط بمكانه لحد ما تكتب اسمك.',
   yourName: 'اسمك', phone: 'الموبايل', phoneWhy: 'عشان الصالون يعرف يوصلك', optional: 'اختياري',
@@ -67,7 +67,7 @@ const ar: typeof en = {
   now: 'دلوقتي', loading: 'بنجيب المفاتيح', oops: 'الحيطة مفتحتش', again: 'جرّب تاني', offlineBar: 'مفيش إنترنت. ممكن الحيطة تكون قديمة.', language: 'اللغة',
   problem: {
     taken: 'حد سبقك للمفتاح ده. ممكن اللي جنبه لسه موجود.', too_soon: 'المعاد ده بدأ خلاص.', closed: 'الصالون مقفول وقتها.', hold_over: 'وقت الحجز خلص والمفتاح رجع مكانه. خده تاني لو لسه موجود.',
-    too_late: 'فات وقت التغيير.', too_many: 'معاك تلات مفاتيح لسه ماكملتش. كمّل أو رجّع واحد.', no_name: 'اكتب اسم عشان المفتاح يبقى له صاحب.', not_allowed: 'مش ممكن هنا.',
+    too_late: 'فات وقت التغيير.', too_many: 'كده كتير. ممكن تحجز تلاتة في نفس الوقت، وخمسة بالكتير. كمّل واحد أو رجّعه الأول.', no_name: 'اكتب اسم عشان المفتاح يبقى له صاحب.', not_allowed: 'مش ممكن هنا.',
     changed: 'حد غيّر ده وإنت بتعدل. دي النسخة الجديدة.', bad_amount: 'العربون مينفعش يزيد عن السعر.', offline: 'مفيش إنترنت. مفيش حاجة اتغيرت، جرّب تاني.',
   },
 }
