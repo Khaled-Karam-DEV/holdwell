@@ -93,10 +93,11 @@ class KeyFob extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scale = width / keySize.width;
-    return SizedBox(
-      width: width,
-      height: height,
-      child: CustomPaint(
+    return MediaQuery.withNoTextScaling(
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: CustomPaint(
         painter: _FobPainter(
           color: toneColor(tone),
           holeColor: back ? Colors.white : wall,
@@ -175,6 +176,7 @@ class KeyFob extends StatelessWidget {
                     ],
                   )
                 : null,
+      ),
       ),
     );
   }

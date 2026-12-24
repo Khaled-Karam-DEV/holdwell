@@ -60,6 +60,14 @@ class Say {
     required this.language,
     required this.keysLeft,
     required this.problems,
+    required this.wallTab,
+    required this.somethingWrong,
+    required this.noShop,
+    required this.noMinePhone,
+    required this.demoSomeoneElse,
+    required this.demoStartOver,
+    required this.clear,
+    required this.demoTag,
   });
   final Lang lang;
   final String other,
@@ -99,7 +107,15 @@ class Say {
       loading,
       oops,
       again,
-      language;
+      language,
+      wallTab,
+      somethingWrong,
+      noShop,
+      noMinePhone,
+      demoSomeoneElse,
+      demoStartOver,
+      clear,
+      demoTag;
   final String Function(String) howPaid, howBack, deposit, noKey, nextFree, leave, yours, untilWhen, sure, sureLate, depositBack, depositKept, paid;
   final String Function(String, String) takeKey, seeYou;
   final String Function(int) keysLeft;
@@ -163,6 +179,14 @@ final _en = Say._(
   oops: "The wall didn't load",
   again: 'Try again',
   language: 'Language',
+  wallTab: 'The wall',
+  somethingWrong: 'Something went wrong here.',
+  noShop: 'There is no shop here.',
+  noMinePhone: 'Take a key from the wall. Keys live on this phone only, and removing the app clears this list.',
+  demoSomeoneElse: 'Let someone else book',
+  demoStartOver: 'Start over',
+  clear: 'Clear',
+  demoTag: 'Demo',
   keysLeft: (n) => n == 1 ? '1 key left' : '$n keys left',
   problems: const {
     Problem.taken: 'Someone took that key first. The ones next to it may still be there.',
@@ -234,6 +258,14 @@ final _ar = Say._(
   oops: 'الحيطة مفتحتش',
   again: 'جرّب تاني',
   language: 'اللغة',
+  wallTab: 'الحيطة',
+  somethingWrong: 'حصلت مشكلة هنا.',
+  noShop: 'مفيش مكان بالعنوان ده.',
+  noMinePhone: 'خد مفتاح من الحيطة. المفاتيح محفوظة على الموبايل ده بس، ولو مسحت التطبيق القائمة بتتمسح.',
+  demoSomeoneElse: 'خلّي حد تاني يحجز',
+  demoStartOver: 'ابدأ من الأول',
+  clear: 'مسح',
+  demoTag: 'تجريبي',
   keysLeft: (n) => 'فاضل $n',
   problems: const {
     Problem.taken: 'حد سبقك للمفتاح ده. ممكن اللي جنبه لسه موجود.',
