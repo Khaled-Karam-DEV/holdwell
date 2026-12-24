@@ -195,22 +195,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                                     top: 28,
                                     child: HookMark(key: _sheetHookKey, width: 16),
                                   ),
-                                  if (store.away != null && store.clock != null)
-                                    Positioned(
-                                      top: 56,
-                                      child: Text(
-                                        stamp(store.clock!.minute(store.away!.at)),
-                                        textDirection: TextDirection.ltr,
-                                        style: const TextStyle(
-                                          fontFamily: 'Rubik',
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w500,
-                                          color: leaf,
-                                          letterSpacing: 0,
-                                          fontFeatures: tabular,
-                                        ),
-                                      ),
-                                    ),
                                 ],
                               ),
                             ),
