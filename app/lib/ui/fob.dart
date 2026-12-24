@@ -144,7 +144,7 @@ class KeyFob extends StatelessWidget {
                             textDirection: TextDirection.ltr,
                             style: TextStyle(
                               fontFamily: 'Rubik',
-                              fontSize: 28 * scale,
+                              fontSize: 24 * scale,
                               fontWeight: FontWeight.w600,
                               color: Colors.white,
                               height: 1,

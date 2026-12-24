@@ -15,6 +15,7 @@ class CordOverlay extends StatefulWidget {
     required this.keyRing,
     required this.cut,
     this.repaintListenable,
+    this.maxSag = 120,
   });
 
   /// Current global-to-overlay ring coordinates of the hook on the wall.
@@ -28,6 +29,9 @@ class CordOverlay extends StatefulWidget {
 
   /// Optional signal (e.g. flight animation controller) that wakes the ticker.
   final Listenable? repaintListenable;
+
+  /// Maximum slack sag in logical pixels so the cord stays above the form content.
+  final double maxSag;
 
   @override
   State<CordOverlay> createState() => _CordOverlayState();
@@ -110,8 +114,8 @@ class _CordOverlayState extends State<CordOverlay> with SingleTickerProviderStat
     }
 
     final targetSag = (a != null && b != null)
-        ? math.max(30.0, 150.0 - (b - a).distance * 0.2)
-        : 120.0;
+        ? math.min(widget.maxSag, math.max(18.0, (b - a).distance * 0.22))
+        : math.min(widget.maxSag, 40.0);
     // Damped spring matching src/parts/Flight.tsx.
     _sagVel += ((targetSag - _sagAt) * 70 - _sagVel * 6) * dt;
     _sagAt += _sagVel * dt;
@@ -185,7 +189,9 @@ class _CordPainter extends CustomPainter {
 
     final end = Offset(a.dx + (b.dx - a.dx) * k, a.dy + (b.dy - a.dy) * k);
     final wave = getCut() ? math.sin(k * 16) * 44 * k : 0.0;
-    final ctrl = Offset((a.dx + end.dx) / 2 + wave, math.max(a.dy, end.dy) + getSag() * k);
+    // Slight sideways curve when nearly vertical so the cord reads as hanging slack.
+    final dx = (b.dx - a.dx).abs() < 8 ? 22.0 : 0.0;
+    final ctrl = Offset((a.dx + end.dx) / 2 + dx + wave, (a.dy + end.dy) / 2 + getSag() * k * 0.4);
 
     final path = Path()
       ..moveTo(a.dx, a.dy)

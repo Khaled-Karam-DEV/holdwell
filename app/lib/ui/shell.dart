@@ -31,6 +31,7 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   final _overlayKey = GlobalKey();
   final _sheetSlotKey = GlobalKey();
+  final _sheetHookKey = GlobalKey();
   final _rattle = RattleSignal();
   final _hookKeys = <DateTime, GlobalKey>{};
 
@@ -76,6 +77,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
   Offset? _hookRing() {
     final away = widget.store.away;
     if (away == null) return null;
+    if (widget.store.side is SideHeld || widget.store.side is SideYours) {
+      return _localInOverlay(_sheetHookKey, yFactor: 0.7);
+    }
     final key = _hookKeys[away.at];
     if (key == null) return null;
     return _localInOverlay(key, yFactor: 0.5);
@@ -166,6 +170,75 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                         ),
                     ],
                   ),
+                  if (showSheet)
+                    Positioned.fill(
+                      child: ColoredBox(
+                        color: wall,
+                        child: Column(
+                          children: [
+                            // Keep a quiet strip of green wall above the sheet showing the rail and hook.
+                            SizedBox(
+                              height: 100,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Positioned(
+                                    left: 20,
+                                    right: 20,
+                                    top: 34,
+                                    child: Container(
+                                      height: 6,
+                                      decoration: BoxDecoration(color: rail, borderRadius: BorderRadius.circular(3)),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: 28,
+                                    child: HookMark(key: _sheetHookKey, width: 16),
+                                  ),
+                                  if (store.away != null && store.clock != null)
+                                    Positioned(
+                                      top: 56,
+                                      child: Text(
+                                        stamp(store.clock!.minute(store.away!.at)),
+                                        textDirection: TextDirection.ltr,
+                                        style: const TextStyle(
+                                          fontFamily: 'Rubik',
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
+                                          color: leaf,
+                                          letterSpacing: 0,
+                                          fontFeatures: tabular,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.bottomCenter,
+                                child: SizedBox.expand(
+                                  child: side is SideHeld
+                                      ? HeldSheet(
+                                          key: ValueKey('held-${side.booking.id}'),
+                                          store: store,
+                                          booking: side.booking,
+                                          slotKey: _sheetSlotKey,
+                                          hideSlotFob: _flying,
+                                        )
+                                      : YoursSheet(
+                                          key: ValueKey('yours-${(side as SideYours).booking.id}'),
+                                          store: store,
+                                          booking: side.booking,
+                                          slotKey: _sheetSlotKey,
+                                        ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   if (showCord)
                     Positioned.fill(
                       child: CordOverlay(
@@ -173,32 +246,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                         keyRing: _flightRing,
                         cut: store.cordCut,
                         repaintListenable: _flight,
-                      ),
-                    ),
-                  if (showSheet)
-                    Positioned.fill(
-                      child: Column(
-                        children: [
-                          // Keep the top wall strip open so the hook and cord remain visible.
-                          const Spacer(flex: 1),
-                          Flexible(
-                            flex: 5,
-                            child: side is SideHeld
-                                ? HeldSheet(
-                                    key: ValueKey('held-${side.booking.id}'),
-                                    store: store,
-                                    booking: side.booking,
-                                    slotKey: _sheetSlotKey,
-                                    hideSlotFob: _flying,
-                                  )
-                                : YoursSheet(
-                                    key: ValueKey('yours-${(side as SideYours).booking.id}'),
-                                    store: store,
-                                    booking: side.booking,
-                                    slotKey: _sheetSlotKey,
-                                  ),
-                          ),
-                        ],
+                        maxSag: 26,
                       ),
                     ),
                   if (_flying)
