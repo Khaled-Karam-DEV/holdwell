@@ -113,11 +113,10 @@ class WallScreen extends StatelessWidget {
     final day = store.currentDay;
     final openDay = store.openDay;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final noteText = store.side is SidePick
-        ? (store.unexpectedError
-              ? say.somethingWrong
-              : (store.problem != null ? say.problems[store.problem!] : null))
-        : null;
+    // An offline wall says it once, beside its button.
+    final noteText = store.side is! SidePick || (store.wallOffline && store.problem == Problem.offline)
+        ? null
+        : say.note(checking: store.checking, unknown: store.unexpectedError, problem: store.problem);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -130,7 +129,7 @@ class WallScreen extends StatelessWidget {
           color: ink,
           backgroundColor: paper,
           onRefresh: () async {
-            await Future.wait([store.refreshBusy(), store.refreshMine()]);
+            await Future.wait([store.refreshPage(), store.refreshBusy(), store.refreshMine()]);
           },
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
@@ -223,14 +222,20 @@ class WallScreen extends StatelessWidget {
               ],
               if (store.wallOffline) ...[
                 const SizedBox(height: 16),
-                Text(
-                  say.problems[Problem.offline]!,
-                  style: text.bodyMedium?.copyWith(color: ink),
-                ),
-                const SizedBox(height: 4),
+                // "Nothing was changed" would be a guess while a hold is being checked.
+                if (!store.checking) ...[
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      say.problems[Problem.offline]!,
+                      style: text.bodyMedium?.copyWith(color: ink),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                ],
                 Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: _InkTextButton(label: say.again, onTap: store.refreshBusy),
+                  child: _InkTextButton(label: say.again, onTap: store.tryAgain),
                 ),
               ] else if (store.busy == null) ...[
                 const SizedBox(height: 24),

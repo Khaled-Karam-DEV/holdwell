@@ -62,6 +62,7 @@ class Say {
     required this.problems,
     required this.wallTab,
     required this.somethingWrong,
+    required this.checking,
     required this.noShop,
     required this.noMinePhone,
     required this.demoSomeoneElse,
@@ -110,6 +111,7 @@ class Say {
       language,
       wallTab,
       somethingWrong,
+      checking,
       noShop,
       noMinePhone,
       demoSomeoneElse,
@@ -120,6 +122,10 @@ class Say {
   final String Function(String, String) takeKey, seeYou;
   final String Function(int) keysLeft;
   final Map<Problem, String> problems;
+
+  /// The one sentence about what just failed, or null when nothing did.
+  String? note({required bool checking, required bool unknown, required Problem? problem}) =>
+      checking ? this.checking : (unknown ? somethingWrong : (problem == null ? null : problems[problem]));
 
   static Say of(Lang lang) => lang == Lang.ar ? _ar : _en;
 }
@@ -181,6 +187,7 @@ final _en = Say._(
   language: 'Language',
   wallTab: 'The wall',
   somethingWrong: 'Something went wrong here.',
+  checking: "No answer yet. We're checking if it went through.",
   noShop: 'There is no shop here.',
   noMinePhone: 'Take a key from the wall. Keys live on this phone only, and removing the app clears this list.',
   demoSomeoneElse: 'Let someone else book',
@@ -260,6 +267,7 @@ final _ar = Say._(
   language: 'اللغة',
   wallTab: 'الحيطة',
   somethingWrong: 'حصلت مشكلة هنا.',
+  checking: 'لسه مفيش رد. بنتأكد لو العملية تمت.',
   noShop: 'مفيش مكان بالعنوان ده.',
   noMinePhone: 'خد مفتاح من الحيطة. المفاتيح محفوظة على الموبايل ده بس، ولو مسحت التطبيق القائمة بتتمسح.',
   demoSomeoneElse: 'خلّي حد تاني يحجز',

@@ -8,17 +8,19 @@ import 'package:holdwell/keep/prefs.dart';
 import 'package:holdwell/main.dart';
 import 'package:holdwell/ui/held_sheet.dart';
 import 'package:holdwell/ui/pull_key.dart';
+import 'package:holdwell/ui/shell.dart';
 import 'package:holdwell/ui/words.dart';
 
 class _ErrorRepo implements Repo {
   _ErrorRepo(this.inner);
   final DemoRepo inner;
   Object? nextHoldError;
+  Object? readError;
 
   @override
   Future<ShopPage?> shop() => inner.shop();
   @override
-  Future<List<Busy>> busy(DateTime from, DateTime to) => inner.busy(from, to);
+  Future<List<Busy>> busy(DateTime from, DateTime to) async => readError == null ? inner.busy(from, to) : throw readError!;
   @override
   Future<Booking> hold(Ask ask) async {
     if (nextHoldError != null) throw nextHoldError!;
@@ -31,7 +33,7 @@ class _ErrorRepo implements Repo {
   @override
   Future<Booking> handBack(String id) => inner.handBack(id);
   @override
-  Future<List<Booking>> mine() => inner.mine();
+  Future<List<Booking>> mine() async => readError == null ? inner.mine() : throw readError!;
   @override
   DateTime? get serverNow => inner.serverNow;
   @override
@@ -40,6 +42,16 @@ class _ErrorRepo implements Repo {
   void setVisible(bool visible) => inner.setVisible(visible);
   @override
   void dispose() => inner.dispose();
+}
+
+/// The first key that can be reached, scrolling down to it when large text pushed it away.
+Future<Finder> _firstKey(WidgetTester t) async {
+  final keys = find.byWidgetPredicate((w) => w is PullKeySeat && w.primaryKey != null).hitTestable();
+  for (var i = 0; i < 12 && keys.evaluate().isEmpty; i++) {
+    await t.drag(find.byType(ListView).first, const Offset(0, -200));
+    await t.pumpAndSettle();
+  }
+  return keys.first;
 }
 
 void main() {
@@ -195,4 +207,155 @@ void main() {
       expect(find.text(offlineText), findsNothing);
     });
   }
+
+  void phone(WidgetTester t, {double width = 412, String locale = 'en', double scale = 1}) {
+    t.view
+      ..physicalSize = Size(width, 860)
+      ..devicePixelRatio = 1;
+    t.platformDispatcher
+      ..localesTestValue = [Locale(locale)]
+      ..textScaleFactorTestValue = scale
+      ..accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearAllTestValues);
+  }
+
+  for (final locale in ['en', 'ar']) {
+    for (final (width, scale) in [(320.0, 1.0), (412.0, 1.0), (320.0, 2.0), (412.0, 2.0)]) {
+      testWidgets('Held, Yours and My keys fit: $locale, $width wide, text at $scale', (t) async {
+        phone(t, width: width, locale: locale, scale: scale);
+        await t.pumpWidget(Holdwell(repo: DemoRepo(now: () => baseNow), keep: MemoryKeepStore(), now: () => baseNow));
+        await t.pumpAndSettle();
+        final say = Say.of(Lang.values.byName(locale));
+
+        await t.tap(await _firstKey(t));
+        await t.pumpAndSettle();
+        expect(find.text(say.heldFor), findsOneWidget);
+        expect(t.takeException(), isNull, reason: 'Held');
+
+        // With a name written, "Clear" joins the row of the label.
+        await t.enterText(find.byType(TextField).first, 'Mariam Hassan El Sayed');
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull, reason: 'Held with a name');
+
+        await t.ensureVisible(find.byType(FilledButton));
+        await t.tap(find.byType(FilledButton));
+        await t.pumpAndSettle();
+        expect(find.text(say.takeAnother), findsOneWidget);
+        expect(t.takeException(), isNull, reason: 'Yours');
+
+        await t.ensureVisible(find.byType(FilledButton));
+        await t.tap(find.byType(FilledButton));
+        await t.pumpAndSettle();
+        await t.tap(find.textContaining(say.myKeys));
+        await t.pumpAndSettle();
+        expect(find.byType(Divider), findsWidgets);
+        expect(t.takeException(), isNull, reason: 'My keys');
+      });
+    }
+  }
+
+  testWidgets('a screen reader reaches the keys on the wall, but not behind a sheet', (t) async {
+    phone(t);
+    await t.pumpWidget(Holdwell(repo: DemoRepo(now: () => baseNow), keep: MemoryKeepStore(), now: () => baseNow));
+    await t.pumpAndSettle();
+    final keys = find.semantics.byLabel(RegExp('^Take the '));
+    expect(keys, findsWidgets);
+
+    await t.tap(await _firstKey(t));
+    await t.pumpAndSettle();
+    expect(find.text('Held for you'), findsOneWidget);
+    expect(keys, findsNothing);
+
+    await t.enterText(find.byType(TextField).first, 'Mona');
+    await t.pump();
+    await t.tap(find.byType(FilledButton));
+    await t.pumpAndSettle();
+    expect(keys, findsNothing);
+    await t.tap(find.byType(FilledButton));
+    await t.pumpAndSettle();
+    expect(keys, findsWidgets);
+  });
+
+  testWidgets('pulling a key 40 pixels takes it, less lets it swing back', (t) async {
+    phone(t);
+    final repo = DemoRepo(now: () => baseNow);
+    await t.pumpWidget(Holdwell(repo: repo, keep: MemoryKeepStore(), now: () => baseNow));
+    await t.pumpAndSettle();
+    final key = await _firstKey(t);
+
+    Future<void> pull(double down) async {
+      final hand = await t.startGesture(t.getCenter(key));
+      await hand.moveBy(const Offset(0, 20)); // the first pixels only start the drag
+      await hand.moveBy(Offset(0, down));
+      await hand.up();
+      await t.pumpAndSettle();
+    }
+
+    await pull(20);
+    expect(find.byType(HeldSheet), findsNothing);
+    expect(await repo.mine(), isEmpty);
+    await pull(60);
+    expect(find.byType(HeldSheet), findsOneWidget);
+    expect(await repo.mine(), hasLength(1));
+  });
+
+  testWidgets('the deposit on the Held sheet and on the button is the one the database holds', (t) async {
+    phone(t);
+    final repo = DemoRepo(now: () => baseNow);
+    await t.pumpWidget(Holdwell(repo: repo, keep: MemoryKeepStore(), now: () => baseNow));
+    await t.pumpAndSettle();
+    await t.tap(await _firstKey(t));
+    await t.pumpAndSettle();
+    final b = (await repo.mine()).single;
+    String egp(int p) => 'EGP ${p ~/ 100}';
+    expect(b.depositAmount, isNot(b.price - b.depositAmount));
+    Finder onSheet(String words) => find.descendant(of: find.byType(HeldSheet), matching: find.text(words));
+    expect(onSheet(egp(b.depositAmount)), findsOneWidget);
+    expect(onSheet(egp(b.price - b.depositAmount)), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Leave ${egp(b.depositAmount)}'), findsOneWidget);
+  });
+
+  for (final locale in ['en', 'ar']) {
+    final say = Say.of(Lang.values.byName(locale));
+    testWidgets('the wall says why a key was refused, and is honest without an answer, in $locale', (t) async {
+      phone(t, locale: locale);
+      final repo = _ErrorRepo(DemoRepo(now: () => baseNow))..nextHoldError = const Refused(Problem.taken);
+      await t.pumpWidget(Holdwell(repo: repo, keep: MemoryKeepStore(), now: () => baseNow));
+      await t.pumpAndSettle();
+      await t.tap(await _firstKey(t));
+      await t.pumpAndSettle();
+      expect(find.text(say.problems[Problem.taken]!), findsOneWidget);
+
+      // No answer, and my keys can't be read either: nobody knows yet.
+      final key = await _firstKey(t);
+      repo.nextHoldError = repo.readError = const Refused(Problem.offline);
+      await t.tap(key);
+      await t.pumpAndSettle();
+      expect(find.text(say.checking), findsOneWidget);
+      expect(find.text(say.problems[Problem.offline]!), findsNothing);
+
+      // My keys answers that nothing was saved. The wall is still offline: one sentence, not two.
+      repo.readError = null;
+      await t.tap(find.text(say.again));
+      await t.pumpAndSettle();
+      expect(find.text(say.checking), findsNothing);
+      expect(find.text(say.problems[Problem.offline]!), findsOneWidget);
+    });
+  }
+
+  testWidgets('an offline wall and an offline tap say it once', (t) async {
+    phone(t);
+    final repo = _ErrorRepo(DemoRepo(now: () => baseNow));
+    await t.pumpWidget(Holdwell(repo: repo, keep: MemoryKeepStore(), now: () => baseNow));
+    await t.pumpAndSettle();
+    repo.nextHoldError = const Refused(Problem.offline);
+    await t.tap(await _firstKey(t));
+    await t.pumpAndSettle();
+    repo.readError = const Refused(Problem.offline);
+    await t.widget<AppShell>(find.byType(AppShell)).store.refreshBusy();
+    await t.pumpAndSettle();
+    expect(find.text(Say.of(Lang.en).problems[Problem.offline]!), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+  });
 }

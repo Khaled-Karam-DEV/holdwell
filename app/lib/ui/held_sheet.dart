@@ -60,9 +60,7 @@ class _HeldSheetState extends State<HeldSheet> {
     final service = page.services.where((s) => s.id == b.serviceId).firstOrNull;
     final left = store.heldSecondsLeft(b);
     final timerText = '${left ~/ 60}:${'${left % 60}'.padLeft(2, '0')}';
-    final errorText = store.unexpectedError
-        ? say.somethingWrong
-        : (store.problem != null ? say.problems[store.problem!] : null);
+    final errorText = say.note(checking: store.checking, unknown: store.unexpectedError, problem: store.problem);
     final minutes = b.end.difference(b.start).inMinutes;
     final ruleText = b.depositAmount == 0
         ? say.untilNone
@@ -108,11 +106,11 @@ class _HeldSheetState extends State<HeldSheet> {
               Semantics(
                 header: true,
                 liveRegion: false,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
                   children: [
                     Text(say.heldFor, style: text.headlineSmall),
-                    const SizedBox(width: 8),
                     Text(
                       timerText,
                       textDirection: TextDirection.ltr,
@@ -137,8 +135,7 @@ class _HeldSheetState extends State<HeldSheet> {
                 style: text.bodyMedium?.copyWith(color: soft),
               ),
               const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              _Ends(
                 children: [
                   Text(say.yourName, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
                   if (_name.text.isNotEmpty || _phone.text.isNotEmpty)
@@ -190,16 +187,14 @@ class _HeldSheetState extends State<HeldSheet> {
               ),
               if (b.depositAmount > 0) ...[
                 const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                _Ends(
                   children: [
                     Text(say.payNow, style: text.bodyMedium),
                     Text(format.money(b.depositAmount), style: text.titleMedium?.copyWith(fontFeatures: tabular)),
                   ],
                 ),
                 const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                _Ends(
                   children: [
                     Text(say.payThere, style: text.bodySmall),
                     Text(format.money(b.price - b.depositAmount), style: text.bodySmall?.copyWith(fontFeatures: tabular)),
@@ -271,4 +266,18 @@ class _HeldSheetState extends State<HeldSheet> {
       ),
     );
   }
+}
+
+/// A label and its value at the two ends of a line. Large text puts the value on the next line.
+class _Ends extends StatelessWidget {
+  const _Ends({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 8,
+    children: children,
+  );
 }

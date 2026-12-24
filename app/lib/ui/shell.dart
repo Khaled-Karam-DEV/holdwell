@@ -149,26 +149,30 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
               child: Stack(
                 key: _overlayKey,
                 children: [
-                  Column(
-                    children: [
-                      Expanded(
-                        child: store.tab == 0
-                            ? WallScreen(
-                                store: store,
-                                rattle: _rattle,
-                                hookKeys: _hookKeys,
-                                onTake: _onTake,
-                              )
-                            : MineScreen(store: store),
-                      ),
-                      if (!showSheet)
-                        _BottomWords(
-                          tab: store.tab,
-                          wallLabel: say.wallTab,
-                          mineLabel: upcoming > 0 ? '${say.myKeys} $upcoming' : say.myKeys,
-                          onSelect: store.setTab,
+                  // The sheet covers the wall, so a screen reader must not reach it either.
+                  ExcludeSemantics(
+                    excluding: showSheet,
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: store.tab == 0
+                              ? WallScreen(
+                                  store: store,
+                                  rattle: _rattle,
+                                  hookKeys: _hookKeys,
+                                  onTake: _onTake,
+                                )
+                              : MineScreen(store: store),
                         ),
-                    ],
+                        if (!showSheet)
+                          _BottomWords(
+                            tab: store.tab,
+                            wallLabel: say.wallTab,
+                            mineLabel: upcoming > 0 ? '${say.myKeys} $upcoming' : say.myKeys,
+                            onSelect: store.setTab,
+                          ),
+                      ],
+                    ),
                   ),
                   if (showSheet)
                     Positioned.fill(
