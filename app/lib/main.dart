@@ -8,17 +8,30 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'data/demo_repo.dart';
 import 'data/repo.dart';
 import 'data/store.dart';
+import 'data/supabase_repo.dart';
 import 'data/types.dart';
 import 'keep/prefs.dart';
 import 'ui/look.dart';
 import 'ui/shell.dart';
 
-void main() {
+const _supabaseUrl = String.fromEnvironment('HOLDWELL_URL');
+const _supabaseKey = String.fromEnvironment('HOLDWELL_KEY');
+const _shopSlug = String.fromEnvironment('HOLDWELL_SHOP', defaultValue: 'naseem');
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(['Rubik'], await rootBundle.loadString('assets/OFL.txt'));
   });
-  runApp(const Holdwell());
+  Repo? repo;
+  if (_supabaseUrl.isNotEmpty && _supabaseKey.isNotEmpty) {
+    repo = await SupabaseRepo.open(
+      url: _supabaseUrl,
+      publishableKey: _supabaseKey,
+      slug: _shopSlug,
+    );
+  }
+  runApp(Holdwell(repo: repo));
 }
 
 class Holdwell extends StatefulWidget {
