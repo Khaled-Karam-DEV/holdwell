@@ -73,6 +73,25 @@ class WallStore extends ChangeNotifier {
   Duration _clockOffset = Duration.zero;
   ({DateTime at, String who})? _away;
   bool _cordCut = false;
+
+  /// Why the last background read of the wall or of my keys failed. A good read clears it.
+  Object? _busyError;
+  Object? _mineError;
+
+  /// A hold or a payment was sent and nobody knows yet if it arrived. [_whyChecking] is what to
+  /// say if it turns out it didn't: a [Problem], or null for something unknown.
+  bool _checking = false;
+  Problem? _whyChecking;
+
+  /// The hold that got no answer. It can still turn up in my keys.
+  PendingHold? _lostHold;
+
+  /// The key in hand was sent to be confirmed, so it may be booked when its time runs out.
+  bool _confirmSent = false;
+
+  /// Bring back the newest live hold with the next good read of my keys.
+  bool _restoreDue = false;
+  bool _visible = true;
   int _busySeq = 0;
   int _mineSeq = 0;
   Timer? _tickTimer;
@@ -88,8 +107,11 @@ class WallStore extends ChangeNotifier {
   DateTime? get selectedDay => _selectedDay;
   int get tab => _tab;
   Side get side => _side;
-  Problem? get problem => _problem;
-  bool get unexpectedError => _unexpectedError;
+  Problem? get problem => _problem ?? _refusal(_busyError) ?? _refusal(_mineError);
+  bool get unexpectedError => _unexpectedError || _isUnknown(_busyError) || _isUnknown(_mineError);
+
+  /// True while the app doesn't know if the last hold or payment arrived.
+  bool get checking => _checking;
   bool get loadingWall => _loadingWall;
   bool get noShop => _noShop;
   bool get wallOffline => _wallOffline;
@@ -100,7 +122,10 @@ class WallStore extends ChangeNotifier {
   bool get cordCut => _cordCut;
   DemoControls? get demo => repo is DemoControls ? repo as DemoControls : null;
 
-  /// Shop clock estimate using the persisted difference from server `made_at`.
+  static Problem? _refusal(Object? e) => e is Refused && e.problem != Problem.offline ? e.problem : null;
+  static bool _isUnknown(Object? e) => e != null && e is! Refused;
+
+  /// The shop's clock: the phone's, moved by its difference from the server's last answer.
   DateTime get shopNow => _now().add(_clockOffset);
 
   int get upcomingCount {
@@ -188,7 +213,7 @@ class WallStore extends ChangeNotifier {
       unawaited(refreshBusy());
       unawaited(refreshMine());
     });
-    repo.setVisible(_tab == 0);
+    _tellVisible();
     await load();
   }
 
@@ -196,28 +221,20 @@ class WallStore extends ChangeNotifier {
     _loadingWall = true;
     _wallOffline = false;
     _noShop = false;
-    _unexpectedError = false;
-    _problem = null;
+    _clearNotes();
     _notify();
 
     try {
       final page = await repo.shop();
       if (_disposed) return;
+      _loadingWall = false;
       if (page == null) {
         _page = null;
         _noShop = true;
-        _loadingWall = false;
         _notify();
         return;
       }
-      _page = page;
-      _clock = Clock(page.shop.timezone);
-      if (page.services.isNotEmpty) {
-        _serviceId = _serviceId != null && page.services.any((s) => s.id == _serviceId)
-            ? _serviceId
-            : (page.services.length > 1 ? page.services[1].id : page.services.first.id);
-      }
-      _loadingWall = false;
+      _usePage(page);
       _notify();
 
       await Future.wait([refreshBusy(), refreshMine(restoreHold: true)]);
@@ -235,6 +252,26 @@ class WallStore extends ChangeNotifier {
     }
   }
 
+  void _usePage(ShopPage page) {
+    _syncClock();
+    _page = page;
+    _clock = Clock(page.shop.timezone);
+    if (page.services.isNotEmpty && !page.services.any((s) => s.id == _serviceId)) {
+      _serviceId = (page.services.length > 1 ? page.services[1] : page.services.first).id;
+    }
+  }
+
+  /// Prices, people and hours can change while the app is open. A failure keeps the page we have.
+  Future<void> refreshPage() async {
+    try {
+      final page = await repo.shop();
+      // An open sheet keeps the page it was opened with.
+      if (_disposed || page == null || _side is! SidePick || _working) return;
+      _usePage(page);
+      _notify();
+    } catch (_) {}
+  }
+
   Future<void> refreshBusy() async {
     final p = _page;
     if (p == null || _disposed) return;
@@ -245,58 +282,166 @@ class WallStore extends ChangeNotifier {
     try {
       final rows = await repo.busy(from, to);
       if (_disposed || seq != _busySeq) return;
+      _syncClock();
       _busy = rows;
+      _busyError = null;
       _wallOffline = false;
       _notify();
     } catch (e) {
       if (_disposed || seq != _busySeq) return;
-      if (e is Refused && e.problem == Problem.offline) {
-        _wallOffline = true;
-      } else if (e is Refused) {
-        _problem = e.problem;
-      } else {
-        _unexpectedError = true;
-      }
+      _busyError = e;
+      if (e is Refused && e.problem == Problem.offline) _wallOffline = true;
       _notify();
     }
   }
 
   Future<void> refreshMine({bool restoreHold = false}) async {
     if (_disposed) return;
+    if (restoreHold) _restoreDue = true;
     final seq = ++_mineSeq;
     try {
       final rows = await repo.mine();
       if (_disposed || seq != _mineSeq) return;
-      _mine = rows;
-      if (restoreHold && _side is SidePick && !_working) {
-        final now = shopNow;
-        final active = rows
-            .where((b) => b.status == Status.held && b.holdUntil != null && b.holdUntil!.isAfter(now))
-            .firstOrNull;
-        if (active != null) {
-          _serviceId = active.serviceId ?? _serviceId;
-          _selectedDay = _clock?.day(active.start);
-          _away = (at: active.start, who: active.personId);
-          _cordCut = false;
-          _side = SideHeld(active);
-          _startTick();
-        }
-      }
-      _notify();
+      _useMine(rows);
     } catch (e) {
       if (_disposed || seq != _mineSeq) return;
-      if (e is Refused) {
-        if (e.problem != Problem.offline) _problem = e.problem;
-      } else {
-        _unexpectedError = true;
+      _mineError = e;
+    }
+    _notify();
+  }
+
+  void _useMine(List<Booking> rows) {
+    _syncClock();
+    _mine = rows;
+    _mineError = null;
+    if (!_working) _settle(rows);
+  }
+
+  /// What my keys says about a key to bring back, or about an answer that never came.
+  void _settle(List<Booking> rows) {
+    final wasChecking = _checking;
+    final restore = _restoreDue;
+    _checking = false;
+    _restoreDue = false;
+
+    final side = _side;
+    if (side is SideHeld) {
+      final booked = rows.where((b) => b.id == side.booking.id && b.status == Status.booked).firstOrNull;
+      if (booked != null) return _showYours(booked);
+      if (_confirmSent && heldSecondsLeft(side.booking) <= 0) return _expireLocalHold();
+    } else if (side is SidePick) {
+      final lost = _lostHold;
+      final live = [
+        for (final b in rows)
+          if (b.status == Status.held && _isLive(b) && (restore || (lost != null && lost.isFor(b.serviceId, b.personId, b.start)))) b,
+      ]..sort((a, b) => b.madeAt.compareTo(a.madeAt));
+      if (live.isNotEmpty) {
+        _clearNotes();
+        return _showHeld(live.first);
       }
-      _notify();
+    }
+    if (wasChecking) {
+      _problem = _whyChecking;
+      _unexpectedError = _whyChecking == null;
     }
   }
 
-  void _syncClock(DateTime serverMadeAt) {
-    _clockOffset = serverMadeAt.difference(_now());
-    unawaited(keep.saveClockOffsetMs(_clockOffset.inMilliseconds));
+  bool _isLive(Booking b) => b.holdUntil != null && b.holdUntil!.isAfter(shopNow);
+
+  /// The answer of a hold or a payment was lost, so ask my keys. Without an answer there either,
+  /// the next good read settles it.
+  Future<void> _findOut(Object error) async {
+    _checking = true;
+    _whyChecking = error is Refused ? error.problem : null;
+    _notify();
+    final seq = ++_mineSeq;
+    List<Booking>? rows;
+    try {
+      rows = await repo.mine();
+    } catch (_) {}
+    if (_disposed) return;
+    _working = false;
+    if (rows != null) {
+      // A newer read may have started, but this one also began after the lost answer.
+      if (seq == _mineSeq) {
+        _useMine(rows);
+      } else {
+        _settle(rows);
+      }
+    }
+    unawaited(refreshBusy());
+    _notify();
+  }
+
+  /// The database said no, so nothing was saved. After any other error it may have been.
+  static bool _saidNo(Object e) => e is Refused && e.problem != Problem.offline;
+
+  void _showHeld(Booking b) {
+    final before = _side;
+    // One key in hand: the new one is taken first, then the old one goes.
+    if (before is SideHeld && before.booking.id != b.id) {
+      unawaited(repo.letGo(before.booking.id).catchError((_) {}));
+    }
+    _forgetPending();
+    _confirmSent = false;
+    _serviceId = b.serviceId ?? _serviceId;
+    _selectedDay = _clock?.day(b.start) ?? _selectedDay;
+    _side = SideHeld(b);
+    _away = (at: b.start, who: b.personId);
+    _cordCut = false;
+    if (_tab != 0) {
+      _tab = 0;
+      _tellVisible();
+    }
+    _startTick();
+  }
+
+  void _showYours(Booking b) {
+    _clearNotes();
+    _confirmSent = false;
+    _savedName = b.name;
+    _savedPhone = b.phone;
+    _save(keep.saveContact(b.name, b.phone));
+    _stopTick();
+    _cordCut = true;
+    _side = SideYours(b);
+  }
+
+  /// Back to the wall with nothing in hand.
+  void _showWall() {
+    _confirmSent = false;
+    _checking = false;
+    _stopTick();
+    _side = const SidePick();
+    _away = null;
+    _cordCut = false;
+  }
+
+  void _forgetPending() {
+    _lostHold = null;
+    _save(keep.clearPendingHold());
+  }
+
+  /// Nothing waits for these, and a full phone must not stop a booking.
+  void _save(Future<void> saving) => unawaited(saving.catchError((_) {}));
+
+  void _clearNotes() {
+    _problem = null;
+    _unexpectedError = false;
+    _busyError = null;
+    _mineError = null;
+  }
+
+  void _tellVisible() => repo.setVisible(_visible && _tab == 0);
+
+  /// The server's clock comes in whole seconds and a little late, so a small difference is no news.
+  void _syncClock() {
+    final server = repo.serverNow;
+    if (server == null) return;
+    final offset = server.difference(_now());
+    if ((offset - _clockOffset).abs() < const Duration(seconds: 2)) return;
+    _clockOffset = offset;
+    _save(keep.saveClockOffsetMs(offset.inMilliseconds));
   }
 
   void _startTick() {
@@ -310,7 +455,7 @@ class WallStore extends ChangeNotifier {
         return;
       }
       if (heldSecondsLeft(current.booking) <= 0 && !_working) {
-        _expireLocalHold();
+        _timeIsUp();
       } else {
         _notify();
       }
@@ -322,15 +467,22 @@ class WallStore extends ChangeNotifier {
     _tickTimer = null;
   }
 
-  void _expireLocalHold() {
+  /// A payment without an answer may have arrived, so my keys has the last word about that key.
+  void _timeIsUp() {
+    if (!_confirmSent) return _expireLocalHold();
     _stopTick();
-    _away = null;
-    _cordCut = false;
-    _side = const SidePick();
-    _problem = Problem.holdOver;
-    unawaited(keep.clearPendingHold());
-    unawaited(refreshBusy());
+    _checking = true;
+    _whyChecking = Problem.holdOver;
     unawaited(refreshMine());
+    _notify();
+  }
+
+  void _expireLocalHold() {
+    _showWall();
+    _problem = Problem.holdOver;
+    unawaited(refreshBusy());
+    // If only the phone's clock jumped, the key is still held and comes back.
+    unawaited(refreshMine(restoreHold: true));
     _notify();
   }
 
@@ -348,47 +500,41 @@ class WallStore extends ChangeNotifier {
       final person = _page!.people.where((p) => p.id == _personId).firstOrNull;
       if (person == null || !person.services.contains(id)) _personId = null;
     }
-    _problem = null;
-    _unexpectedError = false;
+    _clearNotes();
     _notify();
   }
 
   void setPerson(String? id) {
     if (_personId == id) return;
     _personId = id;
-    _problem = null;
-    _unexpectedError = false;
+    _clearNotes();
     _notify();
   }
 
   void setDay(DateTime day) {
     _selectedDay = day;
-    _problem = null;
-    _unexpectedError = false;
+    _clearNotes();
     _notify();
   }
 
   void setTab(int index) {
     if (_tab == index) return;
     _tab = index;
-    repo.setVisible(index == 0);
-    if (index == 1) {
-      unawaited(refreshMine());
-    } else {
-      unawaited(refreshBusy());
-    }
+    _tellVisible();
+    if (index == 0) unawaited(refreshBusy());
+    if (index == 1 || _checking) unawaited(refreshMine());
     _notify();
   }
 
   void dismissSide() {
     if (_side is SideHeld) return;
-    _side = const SidePick();
-    _away = null;
-    _cordCut = false;
-    _problem = null;
-    _unexpectedError = false;
+    _showWall();
+    _clearNotes();
     _notify();
   }
+
+  /// The button under "No connection".
+  Future<void> tryAgain() => Future.wait([refreshBusy(), refreshMine()]);
 
   Future<void> clearSavedContact() async {
     _savedName = '';
@@ -397,203 +543,103 @@ class WallStore extends ChangeNotifier {
     _notify();
   }
 
-  /// Pulls or taps a key. Saves requestId BEFORE sending, recovers on lost answer.
+  /// Pulls or taps a key. The request ID is saved before it is sent, so asking again can't take two.
   Future<bool> take(DateTime start, Person person) async {
     final svcId = _serviceId;
     if (_working || svcId == null) return false;
     _working = true;
-    _problem = null;
-    _unexpectedError = false;
-    final previousSide = _side;
-    final previous = previousSide is SideHeld ? previousSide.booking : null;
+    _checking = false;
+    _clearNotes();
     final previousAway = _away;
     _away = (at: start, who: person.id);
     _cordCut = false;
     _notify();
 
-    // Reuse the saved request ID only if retrying the exact same slot.
-    var pending = await keep.readPendingHold();
-    final sameAsk = pending != null &&
-        pending.serviceId == svcId &&
-        pending.personId == person.id &&
-        pending.start.isAtSameMomentAs(start);
-    final requestId = sameAsk ? pending.requestId : _uuidV4();
-    pending = PendingHold(
-      requestId: requestId,
-      serviceId: svcId,
-      personId: person.id,
-      start: start,
-      lang: _lang,
-    );
-    await keep.savePendingHold(pending);
-
+    PendingHold? sent;
     try {
+      // Reuse the saved request ID only if retrying the exact same slot.
+      final saved = await keep.readPendingHold();
+      final pending = PendingHold(
+        requestId: saved != null && saved.isFor(svcId, person.id, start) ? saved.requestId : _uuidV4(),
+        serviceId: svcId,
+        personId: person.id,
+        start: start,
+        lang: _lang,
+      );
+      await keep.savePendingHold(pending);
+      sent = pending;
       final held = await repo.hold(
-        Ask(
-          serviceId: svcId,
-          personId: person.id,
-          start: start,
-          lang: _lang,
-          requestId: requestId,
-        ),
+        Ask(serviceId: svcId, personId: person.id, start: start, lang: _lang, requestId: pending.requestId),
       );
       if (_disposed) return false;
-      await keep.clearPendingHold();
-      _syncClock(held.madeAt);
-
-      if (held.status == Status.expired || (held.holdUntil != null && !held.holdUntil!.isAfter(shopNow))) {
+      _working = false;
+      _syncClock();
+      // An old request ID answers with its old row, which may have moved on since.
+      if (held.status == Status.booked) {
+        _showYours(held);
+        _notify();
+        return true;
+      }
+      if (held.status != Status.held || !_isLive(held)) {
+        _forgetPending();
         _away = previousAway;
         _problem = Problem.holdOver;
-        _working = false;
         unawaited(refreshBusy());
         _notify();
         return false;
       }
-
-      // One key in hand: take the new one first, then let the old one go.
-      if (previous != null && previous.id != held.id) {
-        unawaited(repo.letGo(previous.id).catchError((_) {}));
-      }
-      _selectedDay = _clock?.day(held.start) ?? _selectedDay;
-      _side = SideHeld(held);
-      _away = (at: held.start, who: held.personId);
-      _cordCut = false;
-      _startTick();
-      _working = false;
-      unawaited(refreshBusy());
-      unawaited(refreshMine());
+      _showHeld(held);
       _notify();
       return true;
-    } on Refused catch (e) {
+    } catch (e) {
       if (_disposed) return false;
-      if (e.problem == Problem.offline) {
-        // Answer may have been lost after the server saved the hold: check my_keys first.
-        final recovered = await _recoverHold(start, person.id, svcId);
-        if (recovered != null) {
-          await keep.clearPendingHold();
-          _syncClock(recovered.madeAt);
-          if (previous != null && previous.id != recovered.id) {
-            unawaited(repo.letGo(previous.id).catchError((_) {}));
-          }
-          _side = SideHeld(recovered);
-          _away = (at: recovered.start, who: recovered.personId);
-          _selectedDay = _clock?.day(recovered.start) ?? _selectedDay;
-          _startTick();
-          _working = false;
-          _notify();
-          return true;
-        }
-      } else {
-        await keep.clearPendingHold();
+      _away = previousAway;
+      if (sent != null && !_saidNo(e)) {
+        _lostHold = sent;
+        await _findOut(e);
+        final side = _side;
+        return side is SideHeld && sent.isFor(side.booking.serviceId, side.booking.personId, side.booking.start);
       }
-      _away = previousAway;
-      _problem = e.problem;
       _working = false;
+      if (sent != null) _forgetPending();
+      _problem = e is Refused ? e.problem : null;
+      _unexpectedError = e is! Refused;
       unawaited(refreshBusy());
       _notify();
       return false;
-    } catch (_) {
-      if (_disposed) return false;
-      await keep.clearPendingHold();
-      _away = previousAway;
-      _unexpectedError = true;
-      _working = false;
-      unawaited(refreshBusy());
-      _notify();
-      return false;
-    }
-  }
-
-  Future<Booking?> _recoverHold(DateTime start, String personId, String serviceId) async {
-    try {
-      final rows = await repo.mine();
-      _mine = rows;
-      return rows
-          .where(
-            (b) =>
-                b.status == Status.held &&
-                b.personId == personId &&
-                b.serviceId == serviceId &&
-                b.start.isAtSameMomentAs(start) &&
-                b.holdUntil != null &&
-                b.holdUntil!.isAfter(shopNow),
-          )
-          .firstOrNull;
-    } catch (_) {
-      return null;
     }
   }
 
   Future<bool> confirm(String name, String phone) async {
     final current = _side;
     if (_working || current is! SideHeld) return false;
-    final b = current.booking;
     _working = true;
-    _problem = null;
-    _unexpectedError = false;
+    _checking = false;
+    _clearNotes();
     _notify();
 
     try {
-      final booked = await repo.confirm(b.id, name, phone);
+      final booked = await repo.confirm(current.booking.id, name, phone);
       if (_disposed) return false;
-      final cleanName = name.trim();
-      final cleanPhone = phone.trim();
-      _savedName = cleanName;
-      _savedPhone = cleanPhone;
-      await keep.saveContact(cleanName, cleanPhone);
-      _stopTick();
-      _cordCut = true;
-      _side = SideYours(booked);
       _working = false;
-      unawaited(refreshBusy());
-      unawaited(refreshMine());
+      _syncClock();
+      _showYours(booked);
       _notify();
       return true;
-    } on Refused catch (e) {
+    } catch (e) {
       if (_disposed) return false;
-      if (e.problem == Problem.offline) {
-        // Answer may have been lost after the server booked it: read my_keys first.
-        final recovered = await _recoverBooked(b.id);
-        if (recovered != null) {
-          _savedName = name.trim();
-          _savedPhone = phone.trim();
-          await keep.saveContact(_savedName, _savedPhone);
-          _stopTick();
-          _cordCut = true;
-          _side = SideYours(recovered);
-          _working = false;
-          _notify();
-          return true;
-        }
+      if (!_saidNo(e)) {
+        _confirmSent = true;
+        await _findOut(e);
+        return _side is SideYours;
       }
-      if (e.problem == Problem.holdOver) {
-        _stopTick();
-        _away = null;
-        _cordCut = false;
-        _side = const SidePick();
-      }
-      _problem = e.problem;
       _working = false;
+      final problem = (e as Refused).problem;
+      if (problem == Problem.holdOver) _showWall();
+      _problem = problem;
       unawaited(refreshBusy());
       _notify();
       return false;
-    } catch (_) {
-      if (_disposed) return false;
-      _unexpectedError = true;
-      _working = false;
-      unawaited(refreshBusy());
-      _notify();
-      return false;
-    }
-  }
-
-  Future<Booking?> _recoverBooked(String id) async {
-    try {
-      final rows = await repo.mine();
-      _mine = rows;
-      return rows.where((x) => x.id == id && x.status == Status.booked).firstOrNull;
-    } catch (_) {
-      return null;
     }
   }
 
@@ -601,38 +647,25 @@ class WallStore extends ChangeNotifier {
     final current = _side;
     if (_working || current is! SideHeld) return;
     _working = true;
-    _problem = null;
-    _unexpectedError = false;
+    _clearNotes();
     _notify();
     try {
       await repo.letGo(current.booking.id);
       if (_disposed) return;
-      _stopTick();
-      _away = null;
-      _cordCut = false;
-      _side = const SidePick();
-      _working = false;
-      unawaited(refreshBusy());
-      unawaited(refreshMine());
-      _notify();
-    } on Refused catch (e) {
+      _showWall();
+    } catch (e) {
       if (_disposed) return;
-      _problem = e.problem;
-      _working = false;
-      _notify();
-    } catch (_) {
-      if (_disposed) return;
-      _unexpectedError = true;
-      _working = false;
-      _notify();
+      _problem = e is Refused ? e.problem : null;
+      _unexpectedError = e is! Refused;
     }
+    _working = false;
+    _notify();
   }
 
   Future<void> demoSomeoneElse() async {
     final d = demo;
     if (d == null || _working) return;
-    _problem = null;
-    _unexpectedError = false;
+    _clearNotes();
     try {
       await d.someoneElse();
       await refreshBusy();
@@ -645,27 +678,28 @@ class WallStore extends ChangeNotifier {
   Future<void> demoReset() async {
     final d = demo;
     if (d == null || _working) return;
-    _stopTick();
-    _side = const SidePick();
-    _away = null;
-    _cordCut = false;
-    _problem = null;
-    _unexpectedError = false;
-    await keep.clearPendingHold();
+    _showWall();
+    _forgetPending();
+    _clearNotes();
     await d.reset();
     await refreshBusy();
     await refreshMine();
   }
 
   void onLifecycleChanged(AppLifecycleState state) {
-    final visible = state == AppLifecycleState.resumed;
-    repo.setVisible(visible && _tab == 0);
-    if (!visible) return;
-    final current = _side;
-    if (current is SideHeld && heldSecondsLeft(current.booking) <= 0 && !_working) {
-      _expireLocalHold();
+    _visible = state == AppLifecycleState.resumed;
+    _tellVisible();
+    if (!_visible || _loadingWall) return;
+    if (_page == null) {
+      unawaited(load());
       return;
     }
+    final current = _side;
+    if (current is SideHeld && heldSecondsLeft(current.booking) <= 0 && !_working) {
+      _timeIsUp();
+      return;
+    }
+    unawaited(refreshPage());
     unawaited(refreshBusy());
     unawaited(refreshMine(restoreHold: _side is SidePick));
   }

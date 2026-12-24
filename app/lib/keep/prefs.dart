@@ -28,6 +28,9 @@ class PendingHold {
   final DateTime start;
   final Lang lang;
 
+  bool isFor(String? service, String person, DateTime at) =>
+      serviceId == service && personId == person && start.isAtSameMomentAs(at);
+
   Map<String, dynamic> toJson() => {
     'requestId': requestId,
     'serviceId': serviceId,
