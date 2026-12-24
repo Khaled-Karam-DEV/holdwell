@@ -4,6 +4,8 @@ Booking for a hair studio, where every free time is a key on the wall and a depo
 
 [![Taking the 3:00 key, leaving the deposit, and hanging it back](media/preview.webp)](https://github.com/Khaled-Karam-DEV/holdwell/raw/main/media/holdwell-promo.mp4)
 
+**[Try it](https://holdwell-keys.vercel.app)**: no account, and the demo stays in your browser.
+
 *Click the picture to download the 32-second film, with sound (8 MB).*
 
 ![Holdwell: one key for each time](media/cover.png)
