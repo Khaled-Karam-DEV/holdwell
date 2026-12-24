@@ -1,0 +1,44 @@
+name: CI
+on:
+  push:
+    branches: [main, 'phase-*']
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [test, 'test:db', page]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - if: matrix.run != 'page'
+        run: npm run ${{ matrix.run }}
+      - if: matrix.run == 'page'
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: |
+          npm run build
+          npm run preview -- --port 4173 --strictPort &
+          curl --silent --fail --output /dev/null --retry 20 --retry-delay 1 --retry-connrefused http://localhost:4173/
+          npm run test:ui
+  result:
+    if: always()
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.checks.result }}" = success
