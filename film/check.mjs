@@ -89,7 +89,7 @@ const jobs = [
     await book(p, '3:00'); await desk.getByText('Mariam Hassan').first().click()
     await desk.getByRole('button', { name: 'Cancel and return' }).click(); await desk.getByRole('button', { name: 'Cancel for Mariam Hassan?' }).click()
     await p.getByRole('button', { name: /My keys/ }).click()
-    await p.getByText('Cancelled by the studio, EGP 150 returned').waitFor()
+    await p.getByText('Cancelled by the shop, EGP 150 returned').waitFor()
   }),
   test('putting it back mid-flight leaves nothing behind', {}, async (open) => {
     const p = await open('#/book'); await key(p, '3:00').click(); await p.waitForTimeout(160)
