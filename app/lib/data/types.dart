@@ -149,6 +149,24 @@ class Booking {
     lang: Lang.values.byName(j['lang'] as String),
     madeAt: instantOf(j['made_at']),
   );
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'service_id': serviceId,
+    'person_id': personId,
+    'starts_at': start.toUtc().toIso8601String(),
+    'ends_at': end.toUtc().toIso8601String(),
+    'status': status.code,
+    'deposit_state': deposit.name,
+    'price': price,
+    'deposit_amount': depositAmount,
+    'hand_back_hours': handBackHours,
+    'hold_until': holdUntil?.toUtc().toIso8601String(),
+    'name': name,
+    'phone': phone,
+    'lang': lang.name,
+    'made_at': madeAt.toUtc().toIso8601String(),
+  };
+
   final String id;
   final String? serviceId;
   final String personId;
@@ -170,6 +188,31 @@ class Busy {
   factory Busy.of(Map<String, dynamic> j) => Busy(j['person_id'] as String, instantOf(j['starts_at']), instantOf(j['ends_at']));
   final String personId;
   final DateTime start, end;
+}
+
+/// What the app sends when it pulls a key off the wall.
+class Ask {
+  const Ask({
+    required this.serviceId,
+    required this.personId,
+    required this.start,
+    required this.lang,
+    required this.requestId,
+  });
+  final String serviceId;
+  final String personId;
+  final DateTime start;
+  final Lang lang;
+  final String requestId;
+}
+
+/// A known refusal from the database (or offline). Unknown failures stay plain exceptions.
+class Refused implements Exception {
+  const Refused(this.problem);
+  final Problem problem;
+
+  @override
+  String toString() => 'Refused(${problem.code})';
 }
 
 /// Why the database said no. [offline] is the only one the app says by itself.
