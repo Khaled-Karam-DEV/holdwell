@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdwell/data/demo_repo.dart';
@@ -6,6 +9,7 @@ import 'package:holdwell/data/repo.dart';
 import 'package:holdwell/data/types.dart';
 import 'package:holdwell/keep/prefs.dart';
 import 'package:holdwell/main.dart';
+import 'package:holdwell/ui/cord.dart';
 import 'package:holdwell/ui/held_sheet.dart';
 import 'package:holdwell/ui/pull_key.dart';
 import 'package:holdwell/ui/shell.dart';
@@ -341,6 +345,54 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text(say.checking), findsNothing);
       expect(find.text(say.problems[Problem.offline]!), findsOneWidget);
+    });
+  }
+
+  for (final locale in ['en', 'ar']) {
+    testWidgets('the cord stays between its hook and the sheet while the sheet scrolls, in $locale', (t) async {
+      phone(t, width: 320, locale: locale, scale: 2);
+      await t.pumpWidget(Holdwell(repo: DemoRepo(now: () => baseNow), keep: MemoryKeepStore(), now: () => baseNow));
+      await t.pumpAndSettle();
+      await t.tap(await _firstKey(t));
+      await t.pumpAndSettle();
+
+      /// The first and last row of the screen with cord on it, as it was last painted.
+      Future<(int, int)> cord() async {
+        final paper = t.renderObject<RenderRepaintBoundary>(
+          find.descendant(of: find.byType(CordOverlay), matching: find.byType(RepaintBoundary)),
+        );
+        return (await t.runAsync(() async {
+          final image = await paper.toImage();
+          final dots = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+          final rows = [
+            for (var y = 0; y < image.height; y++)
+              if ([for (var x = 0; x < image.width; x++) dots.getUint8((y * image.width + x) * 4 + 3)].any((a) => a > 0)) y,
+          ];
+          image.dispose();
+          return (rows.first, rows.last);
+        }))!;
+      }
+
+      final sheetTop = t.getTopLeft(find.byType(HeldSheet)).dy;
+      final (hook, ring) = await cord();
+      expect(ring, greaterThan(sheetTop), reason: 'the key hangs over the paper');
+
+      final scroll = t.state<ScrollableState>(
+        find.descendant(of: find.byType(HeldSheet), matching: find.byType(Scrollable)).first,
+      ).position;
+      for (final to in [15.0, scroll.maxScrollExtent]) {
+        scroll.jumpTo(to);
+        // Two frames, long before the countdown's next second.
+        await t.pump(const Duration(milliseconds: 16));
+        await t.pump(const Duration(milliseconds: 16));
+        final (top, bottom) = await cord();
+        expect(top, closeTo(hook, 2), reason: 'scrolled to $to');
+        expect(bottom, closeTo(to == 15 ? ring - 15 : sheetTop, 3), reason: 'scrolled to $to');
+      }
+
+      scroll.jumpTo(0);
+      await t.pumpAndSettle();
+      expect((await cord()).$2, closeTo(ring, 2), reason: 'scrolled back');
     });
   }
 

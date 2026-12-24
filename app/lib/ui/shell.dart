@@ -18,6 +18,9 @@ import 'wall_screen.dart';
 import 'words.dart';
 import 'yours_sheet.dart';
 
+/// The strip of wall that stays visible above an open sheet.
+const _stripHeight = 100.0;
+
 /// Root shell: keeps the wall, the cord overlay, the Held/Yours paper sheet,
 /// the flying key, and the quiet two-word bottom bar in one Stack.
 class AppShell extends StatefulWidget {
@@ -36,6 +39,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
   final _hookKeys = <DateTime, GlobalKey>{};
 
   late final AnimationController _flight;
+  final _sheetScroll = ValueNotifier<double>(0);
+  late final _cordMoves = Listenable.merge([_flight, _sheetScroll]);
   bool _flying = false;
   Offset _flyFrom = Offset.zero;
   int _flyTone = 0;
@@ -62,6 +67,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _flight.dispose();
+    _sheetScroll.dispose();
     _rattle.dispose();
     super.dispose();
   }
@@ -86,7 +92,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
   }
 
   Offset? _flightRing() {
-    if (!_flying) return _localInOverlay(_sheetSlotKey, yFactor: 0.08);
+    if (!_flying) {
+      final ring = _localInOverlay(_sheetSlotKey, yFactor: 0.08);
+      // A key scrolled away is behind the wall, so its cord ends at the top of the paper.
+      return ring == null ? null : Offset(ring.dx, math.max(ring.dy, _stripHeight));
+    }
     final to = _localInOverlay(_sheetSlotKey, yFactor: 0.08) ?? _flyFrom;
     final t = _flight.value.clamp(0.0, 1.0);
     final arc = math.min(72.0, 20 + (to - _flyFrom).distance * 0.12);
@@ -182,7 +192,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                           children: [
                             // Keep a quiet strip of green wall above the sheet showing the rail and hook.
                             SizedBox(
-                              height: 100,
+                              height: _stripHeight,
                               child: Stack(
                                 alignment: Alignment.center,
                                 children: [
@@ -205,21 +215,27 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                             Expanded(
                               child: Align(
                                 alignment: Alignment.bottomCenter,
-                                child: SizedBox.expand(
-                                  child: side is SideHeld
-                                      ? HeldSheet(
-                                          key: ValueKey('held-${side.booking.id}'),
-                                          store: store,
-                                          booking: side.booking,
-                                          slotKey: _sheetSlotKey,
-                                          hideSlotFob: _flying,
-                                        )
-                                      : YoursSheet(
-                                          key: ValueKey('yours-${(side as SideYours).booking.id}'),
-                                          store: store,
-                                          booking: side.booking,
-                                          slotKey: _sheetSlotKey,
-                                        ),
+                                child: NotificationListener<ScrollUpdateNotification>(
+                                  onNotification: (moved) {
+                                    if (moved.metrics.axis == Axis.vertical) _sheetScroll.value = moved.metrics.pixels;
+                                    return false;
+                                  },
+                                  child: SizedBox.expand(
+                                    child: side is SideHeld
+                                        ? HeldSheet(
+                                            key: ValueKey('held-${side.booking.id}'),
+                                            store: store,
+                                            booking: side.booking,
+                                            slotKey: _sheetSlotKey,
+                                            hideSlotFob: _flying,
+                                          )
+                                        : YoursSheet(
+                                            key: ValueKey('yours-${(side as SideYours).booking.id}'),
+                                            store: store,
+                                            booking: side.booking,
+                                            slotKey: _sheetSlotKey,
+                                          ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -233,7 +249,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                         hookRing: _hookRing,
                         keyRing: _flightRing,
                         cut: store.cordCut,
-                        repaintListenable: _flight,
+                        repaintListenable: _cordMoves,
                         maxSag: 26,
                       ),
                     ),
