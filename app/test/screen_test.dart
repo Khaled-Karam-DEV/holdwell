@@ -192,9 +192,10 @@ void main() {
       addTearDown(t.view.reset);
       addTearDown(t.platformDispatcher.clearAllTestValues);
 
-      final repo = _ErrorRepo(DemoRepo(now: () => baseNow));
+      var now = baseNow;
+      final repo = _ErrorRepo(DemoRepo(now: () => now));
       repo.nextHoldError = ArgumentError.value('melted', 'status');
-      await t.pumpWidget(Holdwell(repo: repo, keep: MemoryKeepStore(), now: () => baseNow));
+      await t.pumpWidget(Holdwell(repo: repo, keep: MemoryKeepStore(), now: () => now));
       await t.pumpAndSettle();
 
       final seats = find.byType(PullKeySeat);
@@ -208,7 +209,12 @@ void main() {
       }
       await t.tap(enabledSeat!);
       await t.pumpAndSettle();
+      expect(find.text(Say.of(Lang.values.byName(locale)).checking), findsOneWidget);
+      expect(find.text(offlineText), findsNothing);
 
+      now = now.add(const Duration(minutes: 1));
+      await t.pump(const Duration(minutes: 1));
+      await t.pumpAndSettle();
       expect(find.text(wrongText), findsOneWidget);
       expect(find.text(offlineText), findsNothing);
     });
@@ -326,8 +332,9 @@ void main() {
     final say = Say.of(Lang.values.byName(locale));
     testWidgets('the wall says why a key was refused, and is honest without an answer, in $locale', (t) async {
       phone(t, locale: locale);
-      final repo = _ErrorRepo(DemoRepo(now: () => baseNow))..nextHoldError = const Refused(Problem.taken);
-      await t.pumpWidget(Holdwell(repo: repo, keep: MemoryKeepStore(), now: () => baseNow));
+      var now = baseNow;
+      final repo = _ErrorRepo(DemoRepo(now: () => now))..nextHoldError = const Refused(Problem.taken);
+      await t.pumpWidget(Holdwell(repo: repo, keep: MemoryKeepStore(), now: () => now));
       await t.pumpAndSettle();
       await t.tap(await _firstKey(t));
       await t.pumpAndSettle();
@@ -341,8 +348,9 @@ void main() {
       expect(find.text(say.checking), findsOneWidget);
       expect(find.text(say.problems[Problem.offline]!), findsNothing);
 
-      // My keys answers that nothing was saved. The wall is still offline: one sentence, not two.
+      // A minute later my keys still says that nothing was saved: one sentence, not two.
       repo.readError = null;
+      now = now.add(const Duration(minutes: 1));
       await t.tap(find.text(say.again));
       await t.pumpAndSettle();
       expect(find.text(say.checking), findsNothing);
@@ -403,7 +411,7 @@ void main() {
     final repo = _ErrorRepo(DemoRepo(now: () => baseNow));
     await t.pumpWidget(Holdwell(repo: repo, keep: MemoryKeepStore(), now: () => baseNow));
     await t.pumpAndSettle();
-    repo.nextHoldError = const Refused(Problem.offline);
+    repo.nextHoldError = const Refused(Problem.offline, sent: false);
     await t.tap(await _firstKey(t));
     await t.pumpAndSettle();
     repo.readError = const Refused(Problem.offline);

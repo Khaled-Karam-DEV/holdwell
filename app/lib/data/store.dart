@@ -35,7 +35,7 @@ class DayKeys {
   final int left;
 }
 
-/// A question without an answer may still be on its way to the shop. For this long, "still booked"
+/// A question without an answer may still be on its way to the shop. For this long, "still the same"
 /// is not a no.
 const _mayStillArrive = Duration(minutes: 1);
 const _askAgain = Duration(seconds: 10);
@@ -118,6 +118,9 @@ class WallStore extends ChangeNotifier {
   /// say if it turns out it didn't: a [Problem], or null for something unknown.
   bool _checking = false;
   Problem? _whyChecking;
+
+  /// When that answer was given up, on the phone's clock.
+  DateTime? _lostAt;
 
   /// The hold that got no answer. It can still turn up in my keys.
   PendingHold? _lostHold;
@@ -435,10 +438,16 @@ class WallStore extends ChangeNotifier {
       // What became of it is the answer: hung back after all, or cancelled by the shop meanwhile.
       _hand = HandBack(hand.id, done: true);
     } else if (hand.checking) {
-      final lostAt = hand.lostAt;
-      if (row != null && lostAt != null && _now().difference(lostAt) < _mayStillArrive) return;
+      if (row != null && _onItsWay(hand.lostAt)) return;
       _hand = row == null ? null : HandBack(hand.id, problem: hand.problem, unknown: hand.unknown);
     }
+  }
+
+  /// Below zero the phone's clock was set back, and waiting for it could take hours.
+  bool _onItsWay(DateTime? lostAt) {
+    if (lostAt == null) return false;
+    final since = _now().difference(lostAt);
+    return !since.isNegative && since < _mayStillArrive;
   }
 
   /// Hangs a paid or promised key back. The database decides about the deposit, and its answer is what
@@ -459,7 +468,7 @@ class WallStore extends ChangeNotifier {
     } catch (e) {
       if (_disposed) return;
       final problem = e is Refused ? e.problem : null;
-      final surelyNot = _saidNo(e) || (e is Refused && !e.sent);
+      final surelyNot = _saidNo(e) || _neverSent(e);
       _hand = HandBack(id, checking: !surelyNot, problem: problem, unknown: problem == null, lostAt: _now());
       if (!surelyNot) _keepAsking();
       _tellVisible();
@@ -476,7 +485,7 @@ class WallStore extends ChangeNotifier {
     _askTimer?.cancel();
     var left = _mayStillArrive.inSeconds ~/ _askAgain.inSeconds;
     _askTimer = Timer.periodic(_askAgain, (t) {
-      if (!(_hand?.checking ?? false) || left-- == 0) return t.cancel();
+      if (!(_checking || (_hand?.checking ?? false)) || left-- == 0) return t.cancel();
       if (_visible) unawaited(refreshMine());
     });
   }
@@ -506,6 +515,10 @@ class WallStore extends ChangeNotifier {
       }
     }
     if (wasChecking) {
+      if (_onItsWay(_lostAt)) {
+        _checking = true;
+        return;
+      }
       _problem = _whyChecking;
       _unexpectedError = _whyChecking == null;
     }
@@ -513,11 +526,14 @@ class WallStore extends ChangeNotifier {
 
   bool _isLive(Booking b) => b.holdUntil != null && b.holdUntil!.isAfter(shopNow);
 
-  /// The answer of a hold or a payment was lost, so ask my keys. Without an answer there either,
-  /// the next good read settles it.
+  /// The answer of a hold or a payment was lost, so ask my keys, for as long as it may still arrive.
+  /// Without an answer there either, the next good read settles it.
   Future<void> _findOut(Object error) async {
     _checking = true;
     _whyChecking = error is Refused ? error.problem : null;
+    if (_lostAt == null || !_neverSent(error)) _lostAt = _now();
+    _keepAsking();
+    _tellVisible();
     _notify();
     final seq = ++_mineSeq;
     final who = repo.customer;
@@ -536,11 +552,13 @@ class WallStore extends ChangeNotifier {
       }
     }
     unawaited(refreshBusy());
+    _tellVisible();
     _notify();
   }
 
   /// The database said no, so nothing was saved. After any other error it may have been.
   static bool _saidNo(Object e) => e is Refused && e.problem != Problem.offline;
+  static bool _neverSent(Object e) => e is Refused && !e.sent;
 
   void _showHeld(Booking b) {
     final before = _side;
@@ -600,7 +618,7 @@ class WallStore extends ChangeNotifier {
 
   /// The regular check runs for the wall, and on My keys only while something is still open.
   void _tellVisible() {
-    final open = _mineError != null || _page == null || (_hand?.checking ?? false);
+    final open = _mineError != null || _page == null || _checking || (_hand?.checking ?? false);
     final visible = _visible && (_tab == 0 || open);
     if (visible == _toldVisible) return;
     _toldVisible = visible;
@@ -737,11 +755,13 @@ class WallStore extends ChangeNotifier {
     _notify();
 
     PendingHold? sent;
+    var again = false;
     try {
       // Reuse the saved request ID only if retrying the exact same slot.
       final saved = await keep.readPendingHold();
+      again = saved != null && saved.isFor(svcId, person.id, start);
       final pending = PendingHold(
-        requestId: saved != null && saved.isFor(svcId, person.id, start) ? saved.requestId : _uuidV4(),
+        requestId: again ? saved.requestId : _uuidV4(),
         serviceId: svcId,
         personId: person.id,
         start: start,
@@ -775,7 +795,8 @@ class WallStore extends ChangeNotifier {
     } catch (e) {
       if (_disposed) return false;
       _away = previousAway;
-      if (sent != null && !_saidNo(e)) {
+      // The try before this one may have arrived, also when this one never left.
+      if (sent != null && !_saidNo(e) && (again || !_neverSent(e))) {
         _lostHold = sent;
         await _findOut(e);
         final side = _side;
@@ -809,7 +830,7 @@ class WallStore extends ChangeNotifier {
       return true;
     } catch (e) {
       if (_disposed) return false;
-      if (!_saidNo(e)) {
+      if (!_saidNo(e) && (_confirmSent || !_neverSent(e))) {
         _confirmSent = true;
         await _findOut(e);
         return _side is SideYours;

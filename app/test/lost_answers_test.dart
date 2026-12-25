@@ -188,7 +188,53 @@ void main() {
       await s.take(at, nadia);
       line.mend();
       await s.refreshMine();
+      expect((s.checking, s.problem), (true, null), reason: 'it may still be on its way');
+      server = server.add(const Duration(minutes: 1));
+      await s.refreshMine();
       expect((s.side is SidePick, s.checking, s.problem), (true, false, Problem.offline));
+    });
+
+    test('that never left the phone changed nothing, and says so at once', () async {
+      final s = await started();
+      line
+        ..beforeHold = ((_) async => throw const Refused(Problem.offline, sent: false))
+        ..cut();
+      expect(await s.take(at, nadia), isFalse);
+      expect((s.checking, s.problem, s.working, s.away), (false, Problem.offline, false, null));
+      expect(await keep.readPendingHold(), isNull);
+    });
+
+    test('waits a minute from the last try that was sent, not from one that never left', () async {
+      final s = await started();
+      line
+        ..beforeHold = ((_) async => throw _offline)
+        ..cut();
+      await s.take(at, nadia);
+      server = server.add(const Duration(seconds: 50));
+      line.beforeHold = (_) async => throw const Refused(Problem.offline, sent: false);
+      await s.take(at, nadia);
+      expect(s.checking, isTrue);
+      server = server.add(const Duration(seconds: 10));
+      line.mend();
+      await s.refreshMine();
+      expect((s.checking, s.problem), (false, Problem.offline));
+    });
+
+    test('keeps its request ID when the second try never left the phone', () async {
+      final s = await started();
+      line
+        ..loseHold = _offline
+        ..cut();
+      await s.take(at, nadia);
+      line.beforeHold = (_) async => throw const Refused(Problem.offline, sent: false);
+      await s.take(at, nadia);
+      expect((s.checking, s.problem), (true, null), reason: 'the first one may have arrived');
+      line
+        ..beforeHold = null
+        ..mend();
+      expect(await s.take(at, nadia), isTrue);
+      expect(line.asked.toSet(), hasLength(1));
+      expect(await saved(), hasLength(1));
     });
 
     test('that reaches the shop after my keys was read still shows up', () async {
@@ -199,7 +245,7 @@ void main() {
         throw _offline;
       };
       await s.take(at, nadia);
-      expect(s.problem, Problem.offline);
+      expect((s.checking, s.problem), (true, null));
       await line.shopSide.hold(arriving);
       await s.refreshMine();
       expect(s.side, isA<SideHeld>());
@@ -356,7 +402,90 @@ void main() {
       await s.take(at, nadia);
       line.failConfirm = Exception('odd answer');
       expect(await s.confirm('Mona', ''), isFalse);
-      expect((s.side is SideHeld, s.unexpectedError, s.problem), (true, true, null));
+      expect((s.side is SideHeld, s.checking, s.unexpectedError), (true, true, false));
+      server = server.add(const Duration(minutes: 1));
+      await s.refreshMine();
+      expect((s.side is SideHeld, s.checking, s.unexpectedError, s.problem), (true, false, true, null));
+    });
+
+    testWidgets('is asked for every ten seconds, and found when it arrives late', (t) async {
+      final s = open();
+      await s.start();
+      await s.take(at, nadia);
+      final id = inHand(s).id;
+      line.failConfirm = _offline;
+      expect(await s.confirm('Mona', ''), isFalse);
+      expect((s.checking, s.problem, s.working), (true, null, false));
+
+      Future<void> tenSeconds() async {
+        server = server.add(const Duration(seconds: 10));
+        await t.pump(const Duration(seconds: 10));
+      }
+
+      await tenSeconds();
+      expect((s.checking, s.problem), (true, null));
+      await line.shopSide.confirm(id, 'Mona', '');
+      await tenSeconds();
+      expect((s.side is SideYours, s.checking), (true, false));
+    });
+
+    testWidgets('that never arrived says so after a minute, by itself and on the other screen too', (t) async {
+      final s = open();
+      await s.start();
+      await s.take(at, nadia);
+      line.failConfirm = _offline;
+      await s.confirm('Mona', '');
+      line.visible.clear();
+      s.setTab(1);
+      expect(line.visible, isEmpty, reason: 'the regular check goes on');
+      for (var i = 0; i < 6; i++) {
+        expect((s.checking, s.problem), (true, null));
+        server = server.add(const Duration(seconds: 10));
+        await t.pump(const Duration(seconds: 10));
+      }
+      expect((s.side is SideHeld, s.checking, s.problem), (true, false, Problem.offline));
+      final reads = line.mineReads;
+      await t.pump(const Duration(minutes: 2));
+      expect(line.mineReads, reads);
+      await s.putBack();
+      expect(s.side, isA<SidePick>());
+    });
+
+    testWidgets('is asked for every ten seconds for one minute only, when the shop stays silent', (t) async {
+      final s = open();
+      await s.start();
+      await s.take(at, nadia);
+      line
+        ..loseConfirm = _offline
+        ..cut();
+      await s.confirm('Mona', '');
+      line.mineReads = 0;
+      await t.pump(const Duration(minutes: 1));
+      expect((line.mineReads, s.checking), (6, true));
+      await t.pump(const Duration(minutes: 5));
+      expect((line.mineReads, s.checking), (6, true));
+      line.mend();
+      await s.refreshMine();
+      expect((s.side is SideYours, s.checking), (true, false));
+    });
+
+    test('that never left the phone changed nothing, unless one before it may have', () async {
+      final s = await started();
+      await s.take(at, nadia);
+      line.failConfirm = const Refused(Problem.offline, sent: false);
+      await s.confirm('Mona', '');
+      expect((s.side is SideHeld, s.checking, s.problem), (true, false, Problem.offline));
+
+      line
+        ..loseConfirm = _offline
+        ..cut();
+      await s.confirm('Mona', '');
+      line.failConfirm = const Refused(Problem.offline, sent: false);
+      await s.confirm('Mona', '');
+      expect((s.checking, s.problem), (true, null));
+      line.mend();
+      await s.refreshMine();
+      expect(s.side, isA<SideYours>());
     });
 
     test('refused because the hold is over, the key goes home', () async {

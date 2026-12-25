@@ -239,14 +239,18 @@ void main() {
   });
 
   test('unknown error sets unexpectedError and never offline', () async {
-    final repo = _FaultyRepo(DemoRepo(now: () => baseNow));
+    var now = baseNow;
+    final repo = _FaultyRepo(DemoRepo(now: () => now));
     final keep = MemoryKeepStore();
-    final store = WallStore(repo: repo, keep: keep, initialLang: Lang.en, now: () => baseNow);
+    final store = WallStore(repo: repo, keep: keep, initialLang: Lang.en, now: () => now);
     await store.start();
 
     repo.nextHoldError = ArgumentError.value('melted', 'status');
     final ok = await store.take(slot(1, 15 * 60), nadia);
     expect(ok, isFalse);
+    expect((store.checking, store.unexpectedError, store.problem), (true, false, null));
+    now = now.add(const Duration(minutes: 1));
+    await store.refreshMine();
     expect(store.unexpectedError, isTrue);
     expect(store.problem, isNull);
     expect(store.wallOffline, isFalse);

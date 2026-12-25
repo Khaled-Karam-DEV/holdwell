@@ -297,6 +297,17 @@ void main() {
       }
     });
 
+    test('is not checked for hours when the phone sets its clock back meanwhile', () async {
+      now = monday.add(const Duration(hours: 1));
+      final s = await open();
+      shop.refuse = const Refused(Problem.offline);
+      await s.handBack('k1');
+      expect(s.hand!.checking, isTrue);
+      now = monday;
+      await s.refreshMine();
+      expect((s.hand!.checking, s.hand!.problem), (false, Problem.offline));
+    });
+
     test('says that there is no answer before it asks again', () async {
       final s = await open();
       shop.loseAnswer = const Refused(Problem.offline);
