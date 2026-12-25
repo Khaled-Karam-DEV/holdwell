@@ -237,8 +237,7 @@ class _PullKeySeatState extends State<PullKeySeat> with TickerProviderStateMixin
                 (pull) => pull
                   ..onStart = _pullStarts
                   ..onUpdate = _pullMoves
-                  ..onEnd = _pullEnds
-                  ..onCancel = _dropBack,
+                  ..onEnd = _pullEnds,
               ),
           },
           child: ConstrainedBox(
