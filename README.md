@@ -4,7 +4,7 @@ Booking for a hair studio, where every free time is a key on the wall and a depo
 
 [![Taking the 3:00 key, leaving the deposit, and hanging it back](media/preview.webp)](https://github.com/Khaled-Karam-DEV/holdwell/raw/main/media/holdwell-promo.mp4)
 
-**[Try it](https://holdwell-keys.vercel.app)**: no account, and the demo stays in your browser.
+**[Try it](https://holdwell-keys.vercel.app)**: no account, and the demo stays in your browser. There's also an **[Android app](https://github.com/Khaled-Karam-DEV/holdwell/releases/tag/v1.1.0-trial)** for the customers, as a trial.
 
 *Click the picture to download the 32-second film, with sound (8 MB).*
 
@@ -16,9 +16,9 @@ Booking for a hair studio, where every free time is a key on the wall and a depo
 | --- | --- |
 | **For** | A salon, clinic, trainer or consultant: anyone who sells time |
 | **The problem** | Empty chairs from people who book and don't come, and one time sold twice |
-| **Runs on** | Web, phone and desktop, English and Arabic |
-| **Built with** | React, TypeScript, Motion, Supabase (PostgreSQL) |
-| **Tested** | 96 automated checks, run on every push. [![CI](https://github.com/Khaled-Karam-DEV/holdwell/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Khaled-Karam-DEV/holdwell/actions/workflows/ci.yml) |
+| **Runs on** | Any browser, and an Android app for the customers. English and Arabic |
+| **Built with** | React, TypeScript, Motion, Flutter, Supabase (PostgreSQL) |
+| **Tested** | 363 automated checks, run on every push. [![CI](https://github.com/Khaled-Karam-DEV/holdwell/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Khaled-Karam-DEV/holdwell/actions/workflows/ci.yml) |
 | **About** | A personal project, with no client behind it |
 
 ## What's in it
@@ -35,6 +35,15 @@ Booking for a hair studio, where every free time is a key on the wall and a depo
 - Book someone in by phone, take a key down for a break, mark who came and who didn't.
 - Where every deposit is: still held, kept, or sent back.
 - Prices, lengths, deposits and the hand-back rule. A booking keeps the rule it was made with.
+
+**The phone app**
+
+![The app on Android: the wall, a held key, a reminder on the locked phone, and the wall in Arabic](media/phone.png)
+
+- The same wall in Flutter. Tap a key, or pull it off its hook.
+- My keys can be read with no signal, and it says when they were last checked.
+- Reminders before the visit, and before the last moment to get a deposit back. The phone makes them itself.
+- [Download the trial](https://github.com/Khaled-Karam-DEV/holdwell/releases/tag/v1.1.0-trial) for Android 7 or newer. It runs on invented data, kept on the phone.
 
 ## Run it
 
@@ -53,6 +62,8 @@ The rule a studio would lose money over is selling one time twice. In Postgres t
 
 Prices, deadlines, holds and refunds are decided inside database functions, never by the browser. Row level security lets customers read their own bookings and nobody else's.
 
+The app in [`app`](app) uses the same functions. The [`contract`](contract) folder holds what both sides must agree on, and tests on both sides read it.
+
 To use it with [Supabase](https://supabase.com):
 
 1. Run `supabase/migrations/20270101000000_init.sql`, then `supabase/seed.sql`.
@@ -69,6 +80,8 @@ npm test                          # the rules
 npm run test:db                   # the real migration, in PGlite
 npm run build && npm run preview  # then, in another terminal:
 npm run test:ui                   # a real browser: fast taps, Back, reloads, eight widths, keyboard
+
+cd app && flutter test            # the phone app
 ```
 
 `node supabase/tests/race.mjs` needs Docker. It sends forty customers after one time, all at once. One gets it.
@@ -83,7 +96,8 @@ The browser tests use your own Chrome. Set `CHROME` if it isn't in the usual Win
 - One shop per address. There's no sign-up for shops.
 - A shop open past midnight isn't handled.
 - The customer's page has no CAPTCHA yet. Add one before opening it to the public.
-- No reminders by message or email.
-- The film was made from the app itself, one frame at a time, with `film/shoot.mjs`.
+- No reminders by message or email, only the phone app's own. Android may show them late, and on Android 7 to 11 much later.
+- The Android app is a trial: signed with a test key, not in a store, and tried on an emulator rather than a real phone. There's no iPhone version.
+- The film was made from the app itself, one frame at a time, with `film/shoot.mjs`. It shows the web pages. The phone pictures are screenshots of the trial app on an Android 14 emulator.
 
-Built with React, TypeScript, Vite, Motion and Supabase.
+Built with React, TypeScript, Vite, Motion, Flutter and Supabase.
