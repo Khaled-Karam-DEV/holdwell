@@ -419,8 +419,9 @@ class WallStore extends ChangeNotifier {
     final hand = _hand;
     if (hand == null || hand.busy || hand.done) return;
     final row = rows.where((b) => b.id == hand.id).firstOrNull;
-    if (row?.status == Status.handedBack) {
-      // Also when it arrived after we said that nothing was changed.
+    final tryAgain = hand.unknown || hand.problem == Problem.offline;
+    if (row?.status == Status.handedBack || (row != null && row.status != Status.booked && tryAgain)) {
+      // What became of it is the answer: hung back after all, or cancelled by the shop meanwhile.
       _hand = HandBack(hand.id, done: true);
     } else if (hand.checking) {
       _hand = row == null ? null : HandBack(hand.id, problem: hand.problem, unknown: hand.unknown);

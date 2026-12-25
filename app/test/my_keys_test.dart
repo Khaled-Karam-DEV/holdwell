@@ -232,6 +232,15 @@ void main() {
       expect(s.mine!.first.status, Status.booked);
     });
 
+    test('is over once the shop cancelled the key, with no old "try again" beside it', () async {
+      final s = await open();
+      shop.refuse = const Refused(Problem.offline, sent: false);
+      await s.handBack('k1');
+      expect([s.hand!.done, s.hand!.problem], [false, Problem.offline]);
+      shop.rows = [as(shop.rows.first, Status.cancelled, Deposit.returned), ...shop.rows.skip(1)];
+      await s.refreshMine();
+      expect([s.hand!.done, s.hand!.problem, s.hand!.checking], [true, null, false]);
+    });
     test('without an answer never says that nothing changed before the shop does', () async {
       for (final error in <Object>[const Refused(Problem.offline), const FormatException('half an answer')]) {
         shop = ScriptedShop(rows: [first, second]);

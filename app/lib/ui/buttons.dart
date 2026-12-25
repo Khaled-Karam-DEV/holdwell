@@ -22,7 +22,7 @@ class InkTextButton extends StatelessWidget {
     onPressed: onTap,
     style: TextButton.styleFrom(
       minimumSize: const Size(48, 48),
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: EdgeInsets.zero,
       foregroundColor: ink,
       textStyle: const TextStyle(
         fontFamily: 'Rubik',
