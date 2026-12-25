@@ -1,7 +1,7 @@
 name: holdwell
 description: "Holdwell for the phone: take a key from the wall, keep it, and hang it back in time."
 publish_to: 'none'
-version: 0.1.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.12.2
