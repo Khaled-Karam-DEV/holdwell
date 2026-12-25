@@ -79,7 +79,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
   Offset? _localInOverlay(GlobalKey key, {double yFactor = 0.08}) {
     final overlay = _overlayKey.currentContext?.findRenderObject() as RenderBox?;
     final target = key.currentContext?.findRenderObject() as RenderBox?;
-    if (overlay == null || !overlay.attached || target == null || !target.attached) return null;
+    if (overlay == null || !overlay.attached || target == null || !target.attached || !target.hasSize) return null;
     final global = target.localToGlobal(Offset(target.size.width / 2, target.size.height * yFactor));
     return overlay.globalToLocal(global);
   }
