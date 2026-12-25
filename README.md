@@ -4,7 +4,7 @@ Booking for a hair studio, where every free time is a key on the wall and a depo
 
 [![Taking the 3:00 key, leaving the deposit, and hanging it back](media/preview.webp)](https://github.com/Khaled-Karam-DEV/holdwell/raw/main/media/holdwell-promo.mp4)
 
-**[Try it](https://holdwell-keys.vercel.app)**: no account, and the demo stays in your browser. There's also an **[Android app](https://github.com/Khaled-Karam-DEV/holdwell/releases/tag/v1.1.0-trial)** for the customers, as a trial.
+**[Try it](https://holdwell-keys.vercel.app)**: no account, and the demo stays in your browser. There's also an **[Android app](https://github.com/Khaled-Karam-DEV/holdwell/releases/tag/v1.1.1-trial)** for the customers, as a trial.
 
 *Click the picture to download the 32-second film, with sound (8 MB).*
 
@@ -47,7 +47,7 @@ Booking for a hair studio, where every free time is a key on the wall and a depo
 - The same wall in Flutter. Tap a key, or pull it off its hook.
 - My keys can be read with no signal, and it says when they were last checked.
 - Reminders before the visit, and before the last moment to get a deposit back. The phone makes them itself.
-- [Download the trial](https://github.com/Khaled-Karam-DEV/holdwell/releases/tag/v1.1.0-trial) for Android 7 or newer. It runs on invented data, kept on the phone.
+- [Download the trial](https://github.com/Khaled-Karam-DEV/holdwell/releases/tag/v1.1.1-trial) for Android 7 or newer. It runs on invented data, kept on the phone.
 
 ## Run it
 
