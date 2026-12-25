@@ -13,6 +13,9 @@ const _pollEvery = Duration(seconds: 30);
 /// Long enough for our own action and its live notice to share one read.
 const _tellAfter = Duration(milliseconds: 300);
 
+/// A build for a real shop has both. With only one of them it must fail, not show invented times.
+bool isDemoBuild({required String url, required String key}) => url.isEmpty && key.isEmpty;
+
 /// Three digits are an HTTP status: the answer came from a gateway, not from the database.
 /// PGRST000 to PGRST003 say the API can't reach the database.
 int? _statusIn(String? code) {
@@ -144,15 +147,43 @@ class SupabaseRepo implements Repo {
     try {
       await (_signingIn ??= _client.auth.signInAnonymously().timeout(_timeout).whenComplete(() => _signingIn = null));
     } catch (e) {
+      throw _notSent(e);
+    }
+  }
+
+  /// Signing in comes before the call itself, so whatever went wrong here, the call never left.
+  static Object _notSent(Object error) {
+    final e = mapSupabaseError(error);
+    return e is Refused ? Refused(e.problem, sent: false) : e;
+  }
+
+  Future<dynamic> _rpc(String fn, Map<String, dynamic> args) async {
+    final signIn = _client.auth.currentSession?.accessToken;
+    Future<dynamic> call() => _client.rpc<dynamic>(fn, params: args).timeout(_timeout);
+    try {
+      try {
+        return await call();
+      } on PostgrestException catch (e) {
+        if (signIn == null || !_signInIsOver(e)) rethrow;
+      }
+      await _renew(signIn);
+      return await call();
+    } catch (e) {
       throw mapSupabaseError(e);
     }
   }
 
-  Future<dynamic> _rpc(String fn, Map<String, dynamic> args) async {
+  /// The client judges its sign-in by the phone's clock, and that one can be behind. The API refuses
+  /// such a call before it reaches the database, so it is safe to send it again.
+  static bool _signInIsOver(PostgrestException e) => e.code == 'PGRST301' || e.code == 'PGRST303';
+
+  Future<void> _renew(String old) async {
+    // Another call may have renewed it meanwhile.
+    if (_client.auth.currentSession?.accessToken != old) return;
     try {
-      return await _client.rpc<dynamic>(fn, params: args).timeout(_timeout);
+      await _client.auth.refreshSession().timeout(_timeout);
     } catch (e) {
-      throw mapSupabaseError(e);
+      throw _notSent(e);
     }
   }
 
@@ -187,6 +218,8 @@ class SupabaseRepo implements Repo {
       Future<void>.delayed(Duration.zero, () {
         if (!_disposed) _attachChannel(userId);
       });
+    }, onError: (Object _) {
+      // A sign-in that couldn't be renewed. The next call says what is wrong.
     });
   }
 

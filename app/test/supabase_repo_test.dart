@@ -16,6 +16,13 @@ void main() {
     expect(() => validateSupabaseUrl('https://abc.supabase.co', isRelease: true), returnsNormally);
   });
 
+  test('only a build with neither an address nor a key is the demo', () {
+    expect(isDemoBuild(url: '', key: ''), isTrue);
+    for (final (url, key) in [('https://abc.supabase.co', ''), ('', 'k'), ('https://abc.supabase.co', 'k')]) {
+      expect(isDemoBuild(url: url, key: key), isFalse, reason: '"$url" "$key"');
+    }
+  });
+
   test('mapSupabaseError distinguishes refusals, offline, and unknown database errors', () {
     final taken = mapSupabaseError(const PostgrestException(message: 'taken', code: 'P0001'));
     expect(taken, isA<Refused>().having((e) => e.problem, 'problem', Problem.taken));

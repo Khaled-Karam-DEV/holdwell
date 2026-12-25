@@ -26,7 +26,7 @@ Future<void> main() async {
     yield LicenseEntryWithLineBreaks(['Rubik'], await rootBundle.loadString('assets/OFL.txt'));
   });
   Repo? repo;
-  if (_supabaseUrl.isNotEmpty && _supabaseKey.isNotEmpty) {
+  if (!isDemoBuild(url: _supabaseUrl, key: _supabaseKey)) {
     repo = await SupabaseRepo.open(
       url: _supabaseUrl,
       publishableKey: _supabaseKey,

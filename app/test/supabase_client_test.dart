@@ -20,6 +20,14 @@ class _Server {
   /// A status and a body instead of the good answer. Status 0 means no answer at all.
   final broken = <String, (int, String)>{};
   Duration clockAhead = Duration.zero;
+
+  /// The sign-in the shop calls run out, whatever the phone thinks.
+  String? over;
+  String overCode = 'PGRST303';
+
+  /// Holds back the first answer of this name until it completes.
+  final late = <String, Future<void>>{};
+  int renewed = 0;
   final joined = Completer<void>();
   WebSocket? _live;
   String? _topic, _joinRef;
@@ -40,8 +48,10 @@ class _Server {
     calls.add((name, (q.headers.value('authorization') ?? '').contains('.')));
     if (body.isNotEmpty) bodies[name] = jsonDecode(body) as Map<String, dynamic>;
     final r = q.response..headers.date = DateTime.now().add(clockAhead);
-    final bad = broken[name];
+    final ranOut = over != null && q.headers.value('authorization') == 'Bearer $over';
+    final bad = ranOut && name != 'token' ? (401, '{"code":"$overCode","message":"JWT expired","details":null,"hint":null}') : broken[name];
     if (bad?.$1 == 0) return;
+    await late.remove(name);
     r.statusCode = bad?.$1 ?? 200;
     r.headers.contentType = bad == null ? ContentType.json : ContentType.html;
     r.write(bad?.$2 ?? jsonEncode(_good(name)));
@@ -50,6 +60,7 @@ class _Server {
 
   Object? _good(String name) => switch (name) {
     'signup' => _session(),
+    'token' => _session(renew: true),
     'hold_time' || 'confirm_key' || 'hand_back' => _booking,
     'my_keys' => [_booking],
     'busy_times' => <Object>[],
@@ -74,8 +85,8 @@ class _Server {
     'made_at': '2027-01-12T12:50:00+00:00',
   };
 
-  Map<String, Object> _session() {
-    signUps++;
+  Map<String, Object> _session({bool renew = false}) {
+    renew ? renewed++ : signUps++;
     String part(Object o) => base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
     final id = 'a0000000-0000-4000-8000-00000000000$signUps';
     final until = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
@@ -83,12 +94,12 @@ class _Server {
       'access_token': [
         part({'alg': 'HS256', 'typ': 'JWT'}),
         part({'sub': id, 'exp': until, 'role': 'authenticated'}),
-        part('made up'),
+        part('made up $renewed'),
       ].join('.'),
       'token_type': 'bearer',
       'expires_in': 3600,
       'expires_at': until,
-      'refresh_token': 'made-up-$signUps',
+      'refresh_token': 'made-up-$signUps-$renewed',
       'user': {
         'id': id,
         'aud': 'authenticated',
@@ -260,6 +271,72 @@ void main() {
       server.broken.clear();
       expect((await repo.handBack('b1')).id, 'b1');
       expect(server.bodies['hand_back'], {'p_id': 'b1'});
+    });
+
+    test('a sign-in that ran out before the phone noticed is renewed once', () async {
+      await repo.hold(ask('1'));
+      server
+        ..over = Supabase.instance.client.auth.currentSession!.accessToken
+        ..calls.clear();
+      final (keys, _) = await (repo.mine(), repo.busy(start, start)).wait;
+      expect(keys, hasLength(1));
+      expect((server.renewed, server.signUps), (1, 1));
+      expect(repo.customer, 'a0000000-0000-4000-8000-000000000001');
+      expect(server.calls.where((c) => c.$1 == 'my_keys'), hasLength(2));
+      expect((await repo.handBack('b1')).id, 'b1');
+      expect(server.renewed, 1);
+    });
+
+    test('a call that is refused later uses what was renewed meanwhile, also from an older API', () async {
+      await repo.hold(ask('1'));
+      final slow = Completer<void>();
+      server
+        ..overCode = 'PGRST301'
+        ..over = Supabase.instance.client.auth.currentSession!.accessToken
+        ..late['busy_times'] = slow.future;
+      final wall = repo.busy(start, start);
+      expect(await repo.mine(), hasLength(1));
+      expect(server.renewed, 1);
+      slow.complete();
+      expect(await wall, isEmpty);
+      expect(server.renewed, 1);
+    });
+
+    test('a refusal that renewing does not cure is said, not asked for ever', () async {
+      await repo.hold(ask('1'));
+      server.broken['my_keys'] = (401, '{"code":"PGRST303","message":"JWT issued at future","details":null,"hint":null}');
+      server.calls.clear();
+      await expectLater(repo.mine(), throwsA(isA<PostgrestException>()));
+      expect([for (final c in server.calls) c.$1], ['my_keys', 'token', 'my_keys']);
+    });
+
+    test('no way to renew it is no connection, and nothing was sent', () async {
+      await repo.hold(ask('1'));
+      repo.watch(() {});
+      server
+        ..over = Supabase.instance.client.auth.currentSession!.accessToken
+        ..broken['token'] = (0, '');
+      await expectLater(repo.handBack('b1'), lost(sent: false));
+      expect(repo.customer, isNotNull);
+    });
+
+    test('a renewal that fails in the background is nobody\'s crash', () async {
+      await repo.hold(ask('1'));
+      repo.watch(() {});
+      final loose = <Object>[];
+      await runZonedGuarded(() async {
+        // What the client does by itself when a sign-in can't be renewed.
+        // ignore: invalid_use_of_internal_member
+        Supabase.instance.client.auth.notifyException(AuthRetryableFetchException());
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }, (e, _) => loose.add(e));
+      expect(loose, isEmpty);
+    });
+
+    test('a hold whose sign-in got no answer was never sent', () async {
+      server.broken['signup'] = (0, '');
+      await expectLater(repo.hold(ask('1')), lost(sent: false));
+      expect(server.calls.where((c) => c.$1 == 'hold_time'), isEmpty);
     });
 
     test('says who my keys are about', () async {
