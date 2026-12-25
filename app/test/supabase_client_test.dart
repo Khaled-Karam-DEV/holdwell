@@ -50,7 +50,7 @@ class _Server {
 
   Object? _good(String name) => switch (name) {
     'signup' => _session(),
-    'hold_time' || 'confirm_key' => _booking,
+    'hold_time' || 'confirm_key' || 'hand_back' => _booking,
     'my_keys' => [_booking],
     'busy_times' => <Object>[],
     _ => null,
@@ -246,6 +246,33 @@ void main() {
     test('no network at sign-in is no connection', () async {
       await server.stop();
       await expectLater(repo.hold(ask('1')), refused(Problem.offline));
+    });
+
+    test('hanging back knows if the question left the phone', () async {
+      await repo.hold(ask('1'));
+      Matcher lost({required bool sent}) =>
+          throwsA(isA<Refused>().having((e) => (e.problem, e.sent), 'problem and sent', (Problem.offline, sent)));
+      server.broken['hand_back'] = (0, '');
+      await expectLater(repo.handBack('b1'), lost(sent: true));
+      server.broken['hand_back'] = (502, '<html>Bad gateway</html>');
+      await expectLater(repo.handBack('b1'), lost(sent: true));
+      server.broken.clear();
+      expect((await repo.handBack('b1')).id, 'b1');
+      expect(server.bodies['hand_back'], {'p_id': 'b1'});
+      await server.stop();
+      await Future<void>.delayed(const Duration(milliseconds: 100)); // the open line notices
+      await expectLater(repo.handBack('b1'), lost(sent: false));
+    });
+
+    test('says who my keys are about', () async {
+      expect(repo.customer, isNull);
+      await repo.hold(ask('1'));
+      expect(repo.customer, 'a0000000-0000-4000-8000-000000000001');
+      server.broken['my_keys'] = (0, '');
+      await expectLater(repo.mine(), refused(Problem.offline));
+      expect(repo.customer, isNotNull, reason: 'a lost answer is not a lost sign-in');
+      await Supabase.instance.client.auth.signOut(scope: SignOutScope.local);
+      expect(repo.customer, isNull);
     });
 
     test('knows the server\'s clock from its answers', () async {

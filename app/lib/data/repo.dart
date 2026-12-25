@@ -10,6 +10,10 @@ abstract class Repo {
   Future<Booking> handBack(String id);
   Future<List<Booking>> mine();
 
+  /// Who [mine] is about. Null when this phone is no customer yet, or lost its sign-in: then
+  /// [mine] is empty without asking the shop, which says nothing about keys saved before.
+  String? get customer;
+
   /// The server's clock now, as its last answer told it. Null before the first answer.
   DateTime? get serverNow;
 

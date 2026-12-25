@@ -7,6 +7,7 @@ enum Lang { en, ar }
 class Words {
   const Words(this.en, this.ar);
   factory Words.of(Map<String, dynamic> j) => Words(j['en'] as String, j['ar'] as String);
+  Map<String, dynamic> toJson() => {'en': en, 'ar': ar};
   final String en, ar;
   String operator [](Lang l) => l == Lang.ar ? ar : en;
 }
@@ -34,6 +35,17 @@ class Shop {
     holdMinutes: j['holdMinutes'] as int,
     daysAhead: j['daysAhead'] as int,
   );
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'slug': slug,
+    'name': name.toJson(),
+    'about': about.toJson(),
+    'timezone': timezone,
+    'handBackHours': handBackHours,
+    'step': step,
+    'holdMinutes': holdMinutes,
+    'daysAhead': daysAhead,
+  };
   final String id, slug, timezone;
   final Words name, about;
 
@@ -49,6 +61,7 @@ class Service {
   const Service({required this.id, required this.name, required this.minutes, required this.price, required this.deposit});
   factory Service.of(Map<String, dynamic> j) =>
       Service(id: j['id'] as String, name: Words.of(j['name'] as Map<String, dynamic>), minutes: j['minutes'] as int, price: j['price'] as int, deposit: j['deposit'] as int);
+  Map<String, dynamic> toJson() => {'id': id, 'name': name.toJson(), 'minutes': minutes, 'price': price, 'deposit': deposit};
   final String id;
   final Words name;
   final int minutes;
@@ -68,6 +81,15 @@ class Person {
       for (final day in j['hours'] as List) [for (final h in day as List) ((h as List)[0] as int, h[1] as int)],
     ],
   );
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name.toJson(),
+    'tone': tone,
+    'services': [...services],
+    'hours': [
+      for (final day in hours) [for (final (from, to) in day) [from, to]],
+    ],
+  };
   final String id;
   final Words name;
 
@@ -87,6 +109,11 @@ class ShopPage {
     services: [for (final s in j['services'] as List) Service.of(s as Map<String, dynamic>)],
     people: [for (final p in j['people'] as List) Person.of(p as Map<String, dynamic>)],
   );
+  Map<String, dynamic> toJson() => {
+    'shop': shop.toJson(),
+    'services': [for (final s in services) s.toJson()],
+    'people': [for (final p in people) p.toJson()],
+  };
   final Shop shop;
   final List<Service> services;
   final List<Person> people;
@@ -208,8 +235,11 @@ class Ask {
 
 /// A known refusal from the database (or offline). Unknown failures stay plain exceptions.
 class Refused implements Exception {
-  const Refused(this.problem);
+  const Refused(this.problem, {this.sent = true});
   final Problem problem;
+
+  /// False only when the question surely never left the phone, so nothing can have changed.
+  final bool sent;
 
   @override
   String toString() => 'Refused(${problem.code})';

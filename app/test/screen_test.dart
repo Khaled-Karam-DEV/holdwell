@@ -39,6 +39,8 @@ class _ErrorRepo implements Repo {
   @override
   Future<List<Booking>> mine() async => readError == null ? inner.mine() : throw readError!;
   @override
+  String? get customer => inner.customer;
+  @override
   DateTime? get serverNow => inner.serverNow;
   @override
   void Function() watch(void Function() changed) => inner.watch(changed);

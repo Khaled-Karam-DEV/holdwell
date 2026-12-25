@@ -6,6 +6,7 @@ import '../data/clock.dart';
 import '../data/rules.dart';
 import '../data/store.dart';
 import '../data/types.dart';
+import 'buttons.dart';
 import 'fob.dart';
 import 'look.dart';
 import 'pull_key.dart';
@@ -84,7 +85,7 @@ class WallScreen extends StatelessWidget {
               style: text.headlineSmall,
             ),
             const SizedBox(height: 12),
-            _InkTextButton(label: say.again, onTap: store.load),
+            InkTextButton(label: say.again, onTap: store.load),
           ],
         ),
       );
@@ -235,7 +236,7 @@ class WallScreen extends StatelessWidget {
                 ],
                 Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: _InkTextButton(label: say.again, onTap: store.tryAgain),
+                  child: InkTextButton(label: say.again, onTap: store.tryAgain),
                 ),
               ] else if (store.busy == null) ...[
                 const SizedBox(height: 24),
@@ -265,7 +266,7 @@ class WallScreen extends StatelessWidget {
                   if (openDay != null && openDay.left > 0 && openDay.day != day.day)
                     Align(
                       alignment: AlignmentDirectional.centerStart,
-                      child: _InkTextButton(
+                      child: InkTextButton(
                         label: say.nextFree(format.day(clock.instant(openDay.day, 720)!)),
                         onTap: () => store.setDay(openDay.day),
                       ),
@@ -282,8 +283,8 @@ class WallScreen extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(say.demoTag, style: text.bodySmall?.copyWith(color: leaf, fontWeight: FontWeight.w500)),
-                    _InkTextButton(label: say.demoSomeoneElse, onTap: store.demoSomeoneElse),
-                    _InkTextButton(label: say.demoStartOver, onTap: store.demoReset),
+                    InkTextButton(label: say.demoSomeoneElse, onTap: store.demoSomeoneElse),
+                    InkTextButton(label: say.demoStartOver, onTap: store.demoReset),
                   ],
                 ),
               ],
@@ -606,30 +607,6 @@ class _PersonButton extends StatelessWidget {
       ),
     );
   }
-}
-
-class _InkTextButton extends StatelessWidget {
-  const _InkTextButton({required this.label, required this.onTap});
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => TextButton(
-    onPressed: onTap,
-    style: TextButton.styleFrom(
-      minimumSize: const Size(48, 48),
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      foregroundColor: ink,
-      textStyle: const TextStyle(
-        fontFamily: 'Rubik',
-        fontSize: 15,
-        letterSpacing: 0,
-        fontWeight: FontWeight.w600,
-        decoration: TextDecoration.underline,
-      ),
-    ),
-    child: Text(label),
-  );
 }
 
 class _ShellPadding extends StatelessWidget {

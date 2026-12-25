@@ -10,7 +10,9 @@ import 'data/repo.dart';
 import 'data/store.dart';
 import 'data/supabase_repo.dart';
 import 'data/types.dart';
+import 'keep/notices.dart';
 import 'keep/prefs.dart';
+import 'keep/reminders.dart';
 import 'ui/look.dart';
 import 'ui/shell.dart';
 
@@ -31,15 +33,18 @@ Future<void> main() async {
       slug: _shopSlug,
     );
   }
-  runApp(Holdwell(repo: repo));
+  runApp(Holdwell(repo: repo, notices: AndroidNotices()));
 }
 
 class Holdwell extends StatefulWidget {
-  const Holdwell({super.key, this.repo, this.keep, this.now});
+  const Holdwell({super.key, this.repo, this.keep, this.now, this.notices});
 
   final Repo? repo;
   final KeepStore? keep;
   final DateTime Function()? now;
+
+  /// Without it there are no reminders, and no switch for them.
+  final Notices? notices;
 
   @override
   State<Holdwell> createState() => _HoldwellState();
@@ -49,6 +54,7 @@ class _HoldwellState extends State<Holdwell> {
   late final KeepStore _keep;
   late final Repo _repo;
   late final WallStore _store;
+  late final Reminders _reminders;
   late final bool _ownsRepo;
 
   Lang _deviceLang() => [
@@ -70,11 +76,14 @@ class _HoldwellState extends State<Holdwell> {
           saveJson: _keep.saveDemoJson,
         );
     _store = WallStore(repo: _repo, keep: _keep, initialLang: _deviceLang(), now: widget.now);
+    _reminders = Reminders(store: _store, keep: _keep, notices: widget.notices);
     unawaited(_store.start());
+    unawaited(_reminders.start());
   }
 
   @override
   void dispose() {
+    _reminders.dispose();
     _store.dispose();
     if (_ownsRepo) _repo.dispose();
     super.dispose();
@@ -91,7 +100,7 @@ class _HoldwellState extends State<Holdwell> {
         locale: Locale(_store.lang.name),
         supportedLocales: [for (final l in Lang.values) Locale(l.name)],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: AppShell(store: _store),
+        home: AppShell(store: _store, reminders: _reminders),
       ),
     );
   }

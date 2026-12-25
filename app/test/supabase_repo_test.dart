@@ -49,4 +49,22 @@ void main() {
       isA<Refused>().having((e) => e.problem, 'problem', Problem.notAllowed),
     );
   });
+
+  test('only a question that never got a connection surely changed nothing', () {
+    for (final (error, sent) in <(Object, bool)>[
+      (const SocketException("Failed host lookup: 'example.com'", osError: OSError('No address', 7)), false),
+      (const SocketException('Connection failed', osError: OSError('Network is unreachable', 101)), false),
+      (const SocketException('Connection refused', osError: OSError('Connection refused', 111)), false),
+      (const HandshakeException('no certificate'), false),
+      (AuthRetryableFetchException(message: 'no way to sign in again'), false),
+      (const SocketException('Read failed', osError: OSError('Connection reset by peer', 104)), true),
+      (const SocketException('Write failed', osError: OSError('Broken pipe', 32)), true),
+      (const SocketException('Software caused connection abort', osError: OSError('', 103)), true),
+      (const HttpException('Connection closed before full header was received'), true),
+      (TimeoutException('slow'), true),
+      (const PostgrestException(message: '<html>', code: '502'), true),
+    ]) {
+      expect(mapSupabaseError(error), isA<Refused>().having((e) => (e.problem, e.sent), 'sent', (Problem.offline, sent)), reason: '$error');
+    }
+  });
 }

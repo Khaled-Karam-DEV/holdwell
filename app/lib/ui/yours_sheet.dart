@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,8 @@ import '../data/clock.dart';
 import '../data/rules.dart';
 import '../data/store.dart';
 import '../data/types.dart';
+import '../keep/reminders.dart';
+import 'buttons.dart';
 import 'fob.dart';
 import 'look.dart';
 import 'motion.dart';
@@ -17,11 +20,13 @@ class YoursSheet extends StatefulWidget {
   const YoursSheet({
     super.key,
     required this.store,
+    required this.reminders,
     required this.booking,
     required this.slotKey,
   });
 
   final WallStore store;
+  final Reminders reminders;
   final Booking booking;
   final GlobalKey slotKey;
 
@@ -31,10 +36,14 @@ class YoursSheet extends StatefulWidget {
 
 class _YoursSheetState extends State<YoursSheet> with SingleTickerProviderStateMixin {
   late final AnimationController _flip;
+  late final bool _question;
 
   @override
   void initState() {
     super.initState();
+    _question = widget.reminders.shouldAsk;
+    // Showing it once is the asking: leaving without an answer is an answer too.
+    if (_question) scheduleMicrotask(widget.reminders.markAsked);
     _flip = AnimationController(vsync: this, value: 0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -148,24 +157,62 @@ class _YoursSheetState extends State<YoursSheet> with SingleTickerProviderStateM
             const SizedBox(height: 12),
             Text(ruleText, textAlign: TextAlign.center, style: text.bodySmall),
             const SizedBox(height: 20),
+            if (_question) _RemindQuestion(reminders: widget.reminders, say: say),
             FilledButton(
               onPressed: store.dismissSide,
-              style: FilledButton.styleFrom(
-                backgroundColor: ink,
-                foregroundColor: paper,
-                minimumSize: const Size.fromHeight(52),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                textStyle: const TextStyle(
-                  fontFamily: 'Rubik',
-                  fontSize: 16,
-                  letterSpacing: 0,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              style: inkFilled,
               child: Text(say.takeAnother),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Asked once, with the reason first. The phone's own question comes only after a yes here.
+class _RemindQuestion extends StatefulWidget {
+  const _RemindQuestion({required this.reminders, required this.say});
+  final Reminders reminders;
+  final Say say;
+
+  @override
+  State<_RemindQuestion> createState() => _RemindQuestionState();
+}
+
+class _RemindQuestionState extends State<_RemindQuestion> {
+  bool _asking = false;
+  bool? _answer;
+
+  Future<void> _ask() async {
+    setState(() => _asking = true);
+    final yes = await widget.reminders.ask();
+    if (!mounted) return;
+    setState(() {
+      _asking = false;
+      _answer = yes;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final say = widget.say, answer = _answer;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        children: [
+          const Divider(color: line, height: 1),
+          const SizedBox(height: 16),
+          Semantics(
+            liveRegion: answer != null,
+            child: Text(
+              answer == null ? say.remindWhy : (answer ? say.remindOn : say.remindOff),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          if (answer == null) InkTextButton(label: say.remindMe, onTap: _asking ? null : _ask),
+        ],
       ),
     );
   }

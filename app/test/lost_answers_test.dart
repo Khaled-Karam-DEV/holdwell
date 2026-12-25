@@ -87,6 +87,8 @@ class _BadLine implements Repo {
   }
 
   @override
+  String? get customer => shopSide.customer;
+  @override
   DateTime? get serverNow => shopSide.serverNow;
   @override
   void Function() watch(void Function() changed) => shopSide.watch(changed);

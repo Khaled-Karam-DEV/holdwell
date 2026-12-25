@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../data/clock.dart';
 import '../data/store.dart';
 import '../data/types.dart';
+import '../keep/reminders.dart';
 import 'cord.dart';
 import 'fob.dart';
 import 'held_sheet.dart';
@@ -24,8 +26,9 @@ const _stripHeight = 100.0;
 /// Root shell: keeps the wall, the cord overlay, the Held/Yours paper sheet,
 /// the flying key, and the quiet two-word bottom bar in one Stack.
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.store});
+  const AppShell({super.key, required this.store, required this.reminders});
   final WallStore store;
+  final Reminders reminders;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -61,6 +64,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     widget.store.onLifecycleChanged(state);
+    if (state == AppLifecycleState.resumed) unawaited(widget.reminders.check());
   }
 
   @override
@@ -172,7 +176,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                                   hookKeys: _hookKeys,
                                   onTake: _onTake,
                                 )
-                              : MineScreen(store: store),
+                              : MineScreen(store: store, reminders: widget.reminders),
                         ),
                         if (!showSheet)
                           _BottomWords(
@@ -232,6 +236,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                                         : YoursSheet(
                                             key: ValueKey('yours-${(side as SideYours).booking.id}'),
                                             store: store,
+                                            reminders: widget.reminders,
                                             booking: side.booking,
                                             slotKey: _sheetSlotKey,
                                           ),

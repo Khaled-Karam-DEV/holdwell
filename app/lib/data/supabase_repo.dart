@@ -36,6 +36,14 @@ void validateSupabaseUrl(String url, {required bool isRelease}) {
   }
 }
 
+/// No address or no way to it. Once connected, a broken line may still have delivered the question.
+bool _neverConnected(SocketException e) =>
+    e.message.startsWith('Failed host lookup') ||
+    e.message.startsWith('Connection failed') ||
+    e.message.startsWith('Connection refused') ||
+    // ENETDOWN, ENETUNREACH, ECONNREFUSED and EHOSTUNREACH on Android, and refused on Windows, where tests run too.
+    const {100, 101, 111, 113, 1225}.contains(e.osError?.errorCode);
+
 /// Converts a database, auth, or network error into [Refused] only when it is known.
 /// Unknown database errors stay plain exceptions so the UI shows "Something went wrong here."
 Object mapSupabaseError(Object error) {
@@ -45,16 +53,17 @@ Object mapSupabaseError(Object error) {
     if (p != null) return Refused(p);
     return error;
   }
-  if (error is AuthRetryableFetchException) return const Refused(Problem.offline);
+  // Signing in again comes before the call itself.
+  if (error is AuthRetryableFetchException) return const Refused(Problem.offline, sent: false);
   if (error is AuthException) {
     final status = int.tryParse(error.statusCode ?? '');
     if (status == 0 || (status ?? 0) >= 500) return const Refused(Problem.offline);
     if (status == 401 || status == 403) return const Refused(Problem.notAllowed);
     return error;
   }
-  if (error is SocketException || error is TimeoutException || error is HandshakeException || error is HttpException) {
-    return const Refused(Problem.offline);
-  }
+  if (error is SocketException) return Refused(Problem.offline, sent: !_neverConnected(error));
+  if (error is HandshakeException) return const Refused(Problem.offline, sent: false);
+  if (error is TimeoutException || error is HttpException) return const Refused(Problem.offline);
   // ClientException from package:http (e.g. failed host lookup).
   if (error.runtimeType.toString().contains('ClientException')) {
     return const Refused(Problem.offline);
@@ -267,6 +276,9 @@ class SupabaseRepo implements Repo {
       for (final row in data as List) Booking.of(Map<String, dynamic>.from(row as Map)),
     ];
   }
+
+  @override
+  String? get customer => _client.auth.currentSession?.user.id;
 
   @override
   DateTime? get serverNow => _serverClock.now;

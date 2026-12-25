@@ -5,6 +5,7 @@ import '../data/clock.dart';
 import '../data/rules.dart';
 import '../data/store.dart';
 import '../data/types.dart';
+import 'buttons.dart';
 import 'fob.dart';
 import 'look.dart';
 import 'motion.dart';
@@ -223,18 +224,7 @@ class _HeldSheetState extends State<HeldSheet> {
                           await HapticFeedback.lightImpact();
                         }
                       },
-                style: FilledButton.styleFrom(
-                  backgroundColor: ink,
-                  foregroundColor: paper,
-                  minimumSize: const Size.fromHeight(52),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  textStyle: const TextStyle(
-                    fontFamily: 'Rubik',
-                    fontSize: 16,
-                    letterSpacing: 0,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                style: inkFilled,
                 child: Text(b.depositAmount > 0 ? say.leave(format.money(b.depositAmount)) : say.keep),
               ),
               const SizedBox(height: 4),

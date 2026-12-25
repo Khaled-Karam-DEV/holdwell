@@ -35,6 +35,21 @@ class DayKeys {
   final int left;
 }
 
+/// How hanging one key back is going. Shown beside that key.
+class HandBack {
+  const HandBack(this.id, {this.busy = false, this.checking = false, this.done = false, this.problem, this.unknown = false});
+  final String id;
+
+  /// Sent, and no answer yet.
+  final bool busy;
+
+  /// The answer was lost, so my keys has to say what happened. [problem] is what to say if nothing did.
+  final bool checking;
+  final bool done;
+  final Problem? problem;
+  final bool unknown;
+}
+
 /// Central state for the wall, held key, yours, and my keys.
 /// Keeps one key in hand, saves request IDs before sending, ignores late replies,
 /// and tracks the shop clock offset from server answers.
@@ -56,6 +71,16 @@ class WallStore extends ChangeNotifier {
   Clock? _clock;
   List<Busy>? _busy;
   List<Booking>? _mine;
+
+  /// Keys of a sign-in this phone lost. They stay, but the shop can't be asked about them.
+  List<Booking> _lost = const [];
+  String? _customer;
+  DateTime? _checkedAt;
+  ShopPage? _savedPage;
+  Clock? _savedClock;
+  HandBack? _hand;
+  bool? _toldVisible;
+  bool _savedRead = false;
   String? _serviceId;
   String? _personId;
   DateTime? _selectedDay;
@@ -101,7 +126,19 @@ class WallStore extends ChangeNotifier {
   ShopPage? get page => _page;
   Clock? get clock => _clock;
   List<Busy>? get busy => _busy;
+
+  /// Null until a saved copy or a good answer was read.
   List<Booking>? get mine => _mine;
+  List<Booking> get lostKeys => _lost;
+
+  /// When the shop last answered about my keys, on its own clock.
+  DateTime? get checkedAt => _checkedAt;
+  Object? get mineError => _mineError;
+  HandBack? get hand => _hand;
+
+  /// The page to read my keys with. Only the wall insists on a fresh one.
+  ShopPage? get keysPage => _page ?? _savedPage;
+  Clock? get keysClock => _clock ?? _savedClock;
   String? get serviceId => _serviceId;
   String? get personId => _personId;
   DateTime? get selectedDay => _selectedDay;
@@ -128,9 +165,12 @@ class WallStore extends ChangeNotifier {
   /// The shop's clock: the phone's, moved by its difference from the server's last answer.
   DateTime get shopNow => _now().add(_clockOffset);
 
+  /// What the phone's own clock will show at that moment. Alarms go by it.
+  DateTime onPhone(DateTime at) => at.subtract(_clockOffset);
+
   int get upcomingCount {
     final now = shopNow;
-    return (_mine ?? const []).where((b) => b.status == Status.booked && b.start.isAfter(now)).length;
+    return [...?_mine, ..._lost].where((b) => b.status == Status.booked && b.start.isAfter(now)).length;
   }
 
   Service? get selectedService {
@@ -209,7 +249,21 @@ class WallStore extends ChangeNotifier {
     final offsetMs = await keep.readClockOffsetMs();
     if (offsetMs != null) _clockOffset = Duration(milliseconds: offsetMs);
 
+    final saved = await keep.readKeys();
+    if (_disposed) return;
+    _savedRead = true;
+    if (saved != null) {
+      _mine = saved.keys;
+      _lost = saved.lost;
+      _customer = saved.customer;
+      _checkedAt = saved.checkedAt;
+      _savedPage = saved.page;
+      _savedClock = Clock(saved.page.shop.timezone);
+      _notify();
+    }
+
     _unwatch = repo.watch(() {
+      if (_page == null) unawaited(load(quiet: true));
       unawaited(refreshBusy());
       unawaited(refreshMine());
     });
@@ -217,17 +271,22 @@ class WallStore extends ChangeNotifier {
     await load();
   }
 
-  Future<void> load() async {
-    _loadingWall = true;
-    _wallOffline = false;
-    _noShop = false;
-    _clearNotes();
-    _notify();
+  /// [quiet] is a try nobody asked for: the screen only changes if it works.
+  Future<void> load({bool quiet = false}) async {
+    if (_loadingWall && quiet) return;
+    if (!quiet) {
+      _loadingWall = true;
+      _wallOffline = false;
+      _noShop = false;
+      _clearNotes();
+      _notify();
+    }
 
     try {
       final page = await repo.shop();
       if (_disposed) return;
-      _loadingWall = false;
+      _loadingWall = _wallOffline = _noShop = false;
+      if (quiet) _clearNotes();
       if (page == null) {
         _page = null;
         _noShop = true;
@@ -239,8 +298,10 @@ class WallStore extends ChangeNotifier {
 
       await Future.wait([refreshBusy(), refreshMine(restoreHold: true)]);
     } catch (e) {
-      if (_disposed) return;
+      if (_disposed || quiet) return;
       _loadingWall = false;
+      // The keys may still answer, and else My keys knows why not.
+      unawaited(refreshMine(restoreHold: true));
       if (e is Refused && e.problem == Problem.offline) {
         _wallOffline = true;
       } else if (e is Refused) {
@@ -254,8 +315,16 @@ class WallStore extends ChangeNotifier {
 
   void _usePage(ShopPage page) {
     _syncClock();
-    _page = page;
-    _clock = Clock(page.shop.timezone);
+    final before = _savedPage;
+    if (before != null && before.shop.id != page.shop.id) {
+      // Saved by this app for another shop, such as the demo.
+      _mine = null;
+      _lost = const [];
+      _customer = _checkedAt = null;
+      _save(keep.clearKeys());
+    }
+    _page = _savedPage = page;
+    _clock = _savedClock = Clock(page.shop.timezone);
     if (page.services.isNotEmpty && !page.services.any((s) => s.id == _serviceId)) {
       _serviceId = (page.services.length > 1 ? page.services[1] : page.services.first).id;
     }
@@ -296,25 +365,93 @@ class WallStore extends ChangeNotifier {
   }
 
   Future<void> refreshMine({bool restoreHold = false}) async {
-    if (_disposed) return;
+    // An answer that came before the saved copy would be replaced by it. [start] reads right after.
+    if (_disposed || !_savedRead) return;
     if (restoreHold) _restoreDue = true;
     final seq = ++_mineSeq;
+    final who = repo.customer;
     try {
       final rows = await repo.mine();
       if (_disposed || seq != _mineSeq) return;
-      _useMine(rows);
+      _useMine(rows, who);
     } catch (e) {
       if (_disposed || seq != _mineSeq) return;
       _mineError = e;
     }
+    _tellVisible();
     _notify();
   }
 
-  void _useMine(List<Booking> rows) {
+  /// The only place where an answer replaces my keys. An error never comes here.
+  void _useMine(List<Booking> rows, String? who) {
     _syncClock();
-    _mine = rows;
+    if (who != _customer && _customer != null) {
+      // Nobody, or somebody new: this says nothing about the keys from before.
+      _lost = [..._lost, ...?_mine?.where((b) => b.status != Status.held)];
+      _mine = const [];
+    }
+    if (who == null) {
+      _mine ??= const [];
+    } else {
+      _customer = who;
+      _mine = rows;
+      _lost = [
+        for (final b in _lost)
+          if (!rows.any((r) => r.id == b.id)) b,
+      ];
+      _checkedAt = shopNow;
+      _saveKeys();
+    }
     _mineError = null;
+    _settleHand(rows);
     if (!_working) _settle(rows);
+  }
+
+  void _saveKeys() {
+    final page = _savedPage, who = _customer, at = _checkedAt;
+    if (page == null || who == null || at == null) return;
+    final keys = [...?_mine?.where((b) => b.status != Status.held)];
+    _save(keep.saveKeys(SavedKeys(page: page, keys: keys, lost: _lost, customer: who, checkedAt: at)));
+  }
+
+  /// What my keys says about a key whose hanging back got no answer.
+  void _settleHand(List<Booking> rows) {
+    final hand = _hand;
+    if (hand == null || hand.busy || hand.done) return;
+    final row = rows.where((b) => b.id == hand.id).firstOrNull;
+    if (row?.status == Status.handedBack) {
+      // Also when it arrived after we said that nothing was changed.
+      _hand = HandBack(hand.id, done: true);
+    } else if (hand.checking) {
+      _hand = row == null ? null : HandBack(hand.id, problem: hand.problem, unknown: hand.unknown);
+    }
+  }
+
+  /// Hangs a paid or promised key back. The database decides about the deposit, and its answer is what
+  /// the list shows.
+  Future<void> handBack(String id) async {
+    if (_hand?.busy ?? false) return;
+    _hand = HandBack(id, busy: true);
+    _notify();
+    try {
+      final after = await repo.handBack(id);
+      if (_disposed) return;
+      _syncClock();
+      // A read that began before this answer may still know the old key.
+      _mineSeq++;
+      _mine = [for (final b in _mine ?? const <Booking>[]) b.id == id ? after : b];
+      _hand = HandBack(id, done: true);
+      _saveKeys();
+    } catch (e) {
+      if (_disposed) return;
+      final problem = e is Refused ? e.problem : null;
+      final surelyNot = _saidNo(e) || (e is Refused && !e.sent);
+      _hand = HandBack(id, checking: !surelyNot, problem: problem, unknown: problem == null);
+      // It may have been saved, or the shop said no because the key has changed.
+      await refreshMine();
+    }
+    _tellVisible();
+    _notify();
   }
 
   /// What my keys says about a key to bring back, or about an answer that never came.
@@ -322,7 +459,8 @@ class WallStore extends ChangeNotifier {
     final wasChecking = _checking;
     final restore = _restoreDue;
     _checking = false;
-    _restoreDue = false;
+    // Without the shop page there is no sheet to show a held key on.
+    if (_page != null) _restoreDue = false;
 
     final side = _side;
     if (side is SideHeld) {
@@ -331,7 +469,7 @@ class WallStore extends ChangeNotifier {
       if (_confirmSent && heldSecondsLeft(side.booking) <= 0) return _expireLocalHold();
     } else if (side is SidePick) {
       final lost = _lostHold;
-      final live = [
+      final live = _page == null ? const <Booking>[] : [
         for (final b in rows)
           if (b.status == Status.held && _isLive(b) && (restore || (lost != null && lost.isFor(b.serviceId, b.personId, b.start)))) b,
       ]..sort((a, b) => b.madeAt.compareTo(a.madeAt));
@@ -355,6 +493,7 @@ class WallStore extends ChangeNotifier {
     _whyChecking = error is Refused ? error.problem : null;
     _notify();
     final seq = ++_mineSeq;
+    final who = repo.customer;
     List<Booking>? rows;
     try {
       rows = await repo.mine();
@@ -364,7 +503,7 @@ class WallStore extends ChangeNotifier {
     if (rows != null) {
       // A newer read may have started, but this one also began after the lost answer.
       if (seq == _mineSeq) {
-        _useMine(rows);
+        _useMine(rows, who);
       } else {
         _settle(rows);
       }
@@ -432,7 +571,14 @@ class WallStore extends ChangeNotifier {
     _mineError = null;
   }
 
-  void _tellVisible() => repo.setVisible(_visible && _tab == 0);
+  /// The regular check runs for the wall, and on My keys only while something is still open.
+  void _tellVisible() {
+    final open = _mineError != null || _page == null || (_hand?.checking ?? false);
+    final visible = _visible && (_tab == 0 || open);
+    if (visible == _toldVisible) return;
+    _toldVisible = visible;
+    repo.setVisible(visible);
+  }
 
   /// The server's clock comes in whole seconds and a little late, so a small difference is no news.
   void _syncClock() {
@@ -520,10 +666,18 @@ class WallStore extends ChangeNotifier {
   void setTab(int index) {
     if (_tab == index) return;
     _tab = index;
+    if (!(_hand?.busy ?? false) && !(_hand?.checking ?? false)) _hand = null;
     _tellVisible();
     if (index == 0) unawaited(refreshBusy());
     if (index == 1 || _checking) unawaited(refreshMine());
     _notify();
+  }
+
+  /// A tap on a reminder. A key in hand stays on top: its time is running.
+  void openMine() {
+    if (_side is SideYours) dismissSide();
+    if (_tab == 1) unawaited(refreshMine());
+    setTab(1);
   }
 
   void dismissSide() {
@@ -534,7 +688,7 @@ class WallStore extends ChangeNotifier {
   }
 
   /// The button under "No connection".
-  Future<void> tryAgain() => Future.wait([refreshBusy(), refreshMine()]);
+  Future<void> tryAgain() => _page == null ? load() : Future.wait([refreshBusy(), refreshMine()]);
 
   Future<void> clearSavedContact() async {
     _savedName = '';

@@ -84,6 +84,8 @@ class _FaultyRepo implements Repo {
   Future<List<Booking>> mine() => inner.mine();
 
   @override
+  String? get customer => inner.customer;
+  @override
   DateTime? get serverNow => inner.serverNow;
   @override
   void Function() watch(void Function() changed) => inner.watch(changed);

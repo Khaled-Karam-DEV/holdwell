@@ -472,6 +472,9 @@ class DemoRepo implements Repo, DemoControls {
   }
 
   @override
+  String get customer => 'demo';
+
+  @override
   DateTime get serverNow => _now();
 
   @override
