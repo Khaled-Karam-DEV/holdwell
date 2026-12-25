@@ -69,6 +69,21 @@ class Say {
     required this.demoStartOver,
     required this.clear,
     required this.demoTag,
+    required this.remindVisit,
+    required this.remindBack,
+    required this.remindCheck,
+    required this.lastChecked,
+    required this.noConnection,
+    required this.cantCheck,
+    required this.remindTitle,
+    required this.remindWhy,
+    required this.remindMe,
+    required this.remindOn,
+    required this.remindOff,
+    required this.remindBroken,
+    required this.phoneSettings,
+    required this.remindNow,
+    required this.remindSoon,
   });
   final Lang lang;
   final String other,
@@ -117,8 +132,20 @@ class Say {
       demoSomeoneElse,
       demoStartOver,
       clear,
-      demoTag;
-  final String Function(String) howPaid, howBack, deposit, noKey, nextFree, leave, yours, untilWhen, sure, sureLate, depositBack, depositKept, paid;
+      demoTag,
+      remindCheck,
+      noConnection,
+      cantCheck,
+      remindTitle,
+      remindWhy,
+      remindMe,
+      remindOn,
+      remindOff,
+      remindBroken,
+      phoneSettings,
+      remindNow,
+      remindSoon;
+  final String Function(String) howPaid, howBack, deposit, noKey, nextFree, leave, yours, untilWhen, sure, sureLate, depositBack, depositKept, paid, remindVisit, remindBack, lastChecked;
   final String Function(String, String) takeKey, seeYou;
   final String Function(int) keysLeft;
   final Map<Problem, String> problems;
@@ -194,6 +221,21 @@ final _en = Say._(
   demoStartOver: 'Start over',
   clear: 'Clear',
   demoTag: 'Demo',
+  remindVisit: (a) => 'Your key is for $a.',
+  remindBack: (a) => 'Hang it back by $a and your deposit comes back.',
+  remindCheck: 'Open the app to check.',
+  lastChecked: (a) => 'Last checked: $a',
+  noConnection: 'No connection.',
+  cantCheck: "This phone can't check this key any more. To change it, call the shop.",
+  remindTitle: 'Reminders',
+  remindWhy: 'This phone can remind you before your visit, and before the last moment to get a deposit back.',
+  remindMe: 'Remind me',
+  remindOn: 'Reminders are on. You can turn them off in My keys.',
+  remindOff: "Reminders are off, because notifications are off for Holdwell. You can turn them on in the phone's settings.",
+  remindBroken: "Reminders don't work on this phone right now. Your keys are safe.",
+  phoneSettings: 'Open settings',
+  remindNow: 'See a reminder now',
+  remindSoon: 'It comes in 5 seconds. You can lock the phone.',
   keysLeft: (n) => n == 1 ? '1 key left' : '$n keys left',
   problems: const {
     Problem.taken: 'Someone took that key first. The ones next to it may still be there.',
@@ -274,6 +316,21 @@ final _ar = Say._(
   demoStartOver: 'ابدأ من الأول',
   clear: 'مسح',
   demoTag: 'تجريبي',
+  remindVisit: (a) => 'مفتاحك معاده $a.',
+  remindBack: (a) => 'رجّعه قبل $a والعربون يرجعلك.',
+  remindCheck: 'افتح التطبيق واتأكد.',
+  lastChecked: (a) => 'آخر مراجعة: $a',
+  noConnection: 'مفيش إنترنت.',
+  cantCheck: 'الموبايل ده مبقاش يقدر يراجع المفتاح ده. لو عايز تغيّره، كلّم المكان.',
+  remindTitle: 'التذكير',
+  remindWhy: 'الموبايل ممكن يفكّرك قبل معادك، وقبل آخر وقت ترجّع فيه العربون.',
+  remindMe: 'فكّرني',
+  remindOn: 'التذكير شغال. تقدر تقفله من مفاتيحي.',
+  remindOff: 'التذكير مقفول عشان إشعارات Holdwell مقفولة. ممكن تفتحها من إعدادات الموبايل.',
+  remindBroken: 'التذكير مش شغال على الموبايل ده دلوقتي. مفاتيحك في أمان.',
+  phoneSettings: 'افتح الإعدادات',
+  remindNow: 'شوف تذكير دلوقتي',
+  remindSoon: 'هييجي بعد 5 ثواني. ممكن تقفل الشاشة.',
   keysLeft: (n) => 'فاضل $n',
   problems: const {
     Problem.taken: 'حد سبقك للمفتاح ده. ممكن اللي جنبه لسه موجود.',
@@ -324,6 +381,9 @@ class Format {
 
   /// Tuesday 1:30 PM
   String when(DateTime at) => '${longWeekday(clock.day(at))} ${time(at)}';
+
+  /// Thursday at 10:00 AM, inside a sentence.
+  String dayAt(DateTime at) => _ar ? 'يوم ${longWeekday(clock.day(at))} الساعة ${time(at)}' : '${longWeekday(clock.day(at))} at ${time(at)}';
 
   /// From whole piastres.
   String money(int p) {
