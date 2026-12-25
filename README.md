@@ -38,6 +38,10 @@ Booking for a hair studio, where every free time is a key on the wall and a depo
 
 **The phone app**
 
+<a href="https://github.com/Khaled-Karam-DEV/holdwell/raw/main/media/holdwell-phone-promo.mp4"><img src="media/phone-preview.webp" width="300" alt="A finger pulls the 3:00 key off its hook on a phone, and the deposit makes it yours"></a>
+
+*Click the picture to download the 32-second phone film, with sound (6 MB).*
+
 ![The app on Android: the wall, a held key, a reminder on the locked phone, and the wall in Arabic](media/phone.png)
 
 - The same wall in Flutter. Tap a key, or pull it off its hook.
@@ -98,6 +102,6 @@ The browser tests use your own Chrome. Set `CHROME` if it isn't in the usual Win
 - The customer's page has no CAPTCHA yet. Add one before opening it to the public.
 - No reminders by message or email, only the phone app's own. Android may show them late, and on Android 7 to 11 much later.
 - The Android app is a trial: signed with a test key, not in a store, and tried on an emulator rather than a real phone. There's no iPhone version.
-- The film was made from the app itself, one frame at a time, with `film/shoot.mjs`. It shows the web pages. The phone pictures are screenshots of the trial app on an Android 14 emulator.
+- Both films were made from the apps themselves, one frame at a time, with `film/shoot.mjs` and `app/film/shoot.dart`. In the phone film, the phone and the shop's board were filmed apart, both on invented data. The reminder is a real one from the trial app on an Android 14 emulator, with its clock moved forward. The phone pictures are screenshots of that trial app.
 
 Built with React, TypeScript, Vite, Motion, Flutter and Supabase.
