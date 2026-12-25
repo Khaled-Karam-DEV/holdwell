@@ -98,6 +98,17 @@ void main() {
     expect(times(), {...firsts, ...seconds});
   });
 
+  test('knowing the shop but not the keys leaves them, also when the language changes', () async {
+    await open();
+    keep.savedKeys = '{';
+    shop.mineError = const Refused(Problem.offline);
+    await open();
+    expect([store.keysPage != null, store.mine], [true, null]);
+    store.setLang(Lang.ar);
+    await _settle();
+    expect(times(), {...firsts, ...seconds});
+  });
+
   test('one that came does not come again, and stays on the screen while its key is good', () async {
     // Thursday 16:00: one reminder, on Wednesday 13:00, for both.
     shop.rows = [key(DateTime.utc(2027, 1, 14, 14), made: monday)];
