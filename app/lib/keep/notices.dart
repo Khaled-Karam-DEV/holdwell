@@ -19,6 +19,7 @@ abstract class Notices {
 }
 
 class AndroidNotices implements Notices {
+  static const _channel = 'reminders';
   final _plugin = FlutterLocalNotificationsPlugin();
 
   AndroidFlutterLocalNotificationsPlugin get _android =>
@@ -34,9 +35,15 @@ class AndroidNotices implements Notices {
   }
 
   @override
-  Future<bool> allowed() async => await _android.areNotificationsEnabled() ?? false;
+  Future<bool> allowed() async {
+    if (!(await _android.areNotificationsEnabled() ?? false)) return false;
+    // Android lets people block one category alone. It exists from the first reminder on.
+    final channels = await _android.getNotificationChannels() ?? const [];
+    return !channels.any((c) => c.id == _channel && c.importance == Importance.none);
+  }
+
   @override
-  Future<bool> ask() async => await _android.requestNotificationsPermission() ?? false;
+  Future<bool> ask() async => (await _android.requestNotificationsPermission() ?? false) && await allowed();
   @override
   Future<void> openSettings() => _plugin.openAppNotificationSettings();
 
@@ -55,7 +62,7 @@ class AndroidNotices implements Notices {
     androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
     notificationDetails: NotificationDetails(
       android: AndroidNotificationDetails(
-        'reminders',
+        _channel,
         channel,
         category: AndroidNotificationCategory.reminder,
         styleInformation: BigTextStyleInformation(body),

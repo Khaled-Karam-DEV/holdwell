@@ -382,8 +382,14 @@ class Format {
   /// Tuesday 1:30 PM
   String when(DateTime at) => '${longWeekday(clock.day(at))} ${time(at)}';
 
-  /// Thursday at 10:00 AM, inside a sentence.
-  String dayAt(DateTime at) => _ar ? 'يوم ${longWeekday(clock.day(at))} الساعة ${time(at)}' : '${longWeekday(clock.day(at))} at ${time(at)}';
+  /// Between two things on one line.
+  String get comma => _ar ? '، ' : ', ';
+
+  /// Thursday 14 January at 10:00 AM, inside a sentence. With the date, because a reminder can come a week late.
+  String dayAt(DateTime at) {
+    final d = clock.day(at), date = '${longWeekday(d)} ${d.day} ${_months[lang]![d.month - 1]}';
+    return _ar ? 'يوم $date الساعة ${time(at)}' : '$date at ${time(at)}';
+  }
 
   /// From whole piastres.
   String money(int p) {

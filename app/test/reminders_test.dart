@@ -63,7 +63,10 @@ void main() {
     await _settle();
     expect(times(), seconds);
 
-    phone.seen.add(phone.waits.keys.first);
+    // It came: Android shows it, and it waits no more.
+    final came = phone.waits.keys.first;
+    phone.waits.remove(came);
+    phone.seen.add(came);
     shop.rows = [as(second, Status.cancelled, Deposit.returned)];
     store.setLang(Lang.ar);
     await store.refreshMine();
@@ -179,6 +182,20 @@ void main() {
     expect(times(), {...firsts, ...seconds});
   });
 
+  test('the switch takes them away also when nobody knows the keys', () async {
+    await open();
+    keep.savedKeys = '{';
+    shop.cut();
+    await open();
+    expect([store.mine, phone.waits.length], [null, 4]);
+    final came = phone.waits.keys.first;
+    phone.waits.remove(came);
+    phone.seen.add(came);
+    await reminders.turn(on: false);
+    await _settle();
+    expect([phone.waits, phone.seen, reminders.broken], [isEmpty, isEmpty, false]);
+  });
+
   test('a phone clock that is wrong still rings at the right moment', () async {
     shop.clock = monday;
     now = monday.add(const Duration(minutes: 11));
@@ -251,7 +268,7 @@ void main() {
       expect(await reminders.showSample(), isTrue);
       final w = phone.waits[1]!;
       expect([w.at, w.title], [now.add(const Duration(seconds: 5)), 'Naseem']);
-      expect(w.body, startsWith('Your key is for Thursday at 10:00'));
+      expect(w.body, startsWith('Your key is for Thursday 14 January at 10:00'));
       await store.refreshMine();
       await _settle();
       expect(phone.waits.keys, contains(1));

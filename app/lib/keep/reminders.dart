@@ -146,12 +146,16 @@ class Reminders extends ChangeNotifier {
   /// True when the phone took everything.
   Future<bool> _make() async {
     final n = notices, mine = store.mine, page = store.keysPage, clock = store.keysClock;
+    if (n == null) return false;
+    // Off is off, whatever is known about the keys.
+    if (!_choice.on) {
+      await _removeAllBut(const {}, n);
+      return true;
+    }
     // Not knowing the keys is no reason to take their reminders away.
-    if (n == null || mine == null || page == null || clock == null) return false;
+    if (mine == null || page == null || clock == null) return false;
     final now = store.shopNow, lang = store.lang;
-    final all = !_choice.on
-        ? const <Reminder>[]
-        : remindersOf([...mine, ...store.lostKeys], shop: page.shop, clock: clock, lang: lang, now: now);
+    final all = remindersOf([...mine, ...store.lostKeys], shop: page.shop, clock: clock, lang: lang, now: now);
 
     // New ones first: if the app is closed in the middle, there is one too many and never none.
     // The phone refuses a moment that passes while this runs.
@@ -160,14 +164,18 @@ class Reminders extends ChangeNotifier {
       await n.put(r.id, store.onPhone(r.at), title: r.title, body: r.body, channel: Say.of(lang).remindTitle);
     }
     // One whose moment passed may still be on its way or on the screen. It stays while its key is good.
-    final good = {
+    await _removeAllBut({
       for (final r in all) r.id,
-      if (_choice.on && mine.any((b) => b.id == _sampleKey && b.status == Status.booked && b.start.isAfter(now))) _sampleId,
-    };
+      if (mine.any((b) => b.id == _sampleKey && b.status == Status.booked && b.start.isAfter(now))) _sampleId,
+    }, n);
+    return true;
+  }
+
+  /// Those that wait and those on the screen.
+  Future<void> _removeAllBut(Set<int> good, Notices n) async {
     for (final id in {...await n.waiting(), ...await n.shown()}) {
       if (!good.contains(id)) await n.remove(id);
     }
-    return true;
   }
 
   /// The phone's own part can fail in ways that have nothing to do with keys.

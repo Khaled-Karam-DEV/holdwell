@@ -31,7 +31,9 @@ DateTime _awake(Clock clock, DateTime at) {
 
 /// Every moment for this key, seen from when it was booked. Never from now: asked again after the
 /// first one came, the answer must not grow a second one.
-List<Due> duesOf(Booking b, Clock clock) {
+/// Only the moment of the hold is known. It may have been paid [toPay] later, and a visit that was a day
+/// away before that and not after it gets the later reminder.
+List<Due> duesOf(Booking b, Clock clock, {required Duration toPay}) {
   if (b.status != Status.booked) return const [];
   DateTime? after(DateTime at) {
     final awake = _awake(clock, at);
@@ -39,7 +41,7 @@ List<Due> duesOf(Booking b, Clock clock) {
   }
 
   final dayBefore = b.start.subtract(const Duration(hours: 24));
-  final visit = after(b.madeAt.isBefore(dayBefore) ? dayBefore : b.start.subtract(const Duration(hours: 2)));
+  final visit = after(b.madeAt.add(toPay).isBefore(dayBefore) ? dayBefore : b.start.subtract(const Duration(hours: 2)));
   final deadline = b.deposit == Deposit.paid
       ? after(lastCall(b.start, b.handBackHours).subtract(const Duration(hours: 3)))
       : null;
@@ -69,7 +71,7 @@ class Reminder {
 List<Reminder> remindersOf(Iterable<Booking> keys, {required Shop shop, required Clock clock, required Lang lang, required DateTime now}) => [
   for (final b in keys)
     if (b.start.isAfter(now))
-      for (final (i, due) in duesOf(b, clock).indexed)
+      for (final (i, due) in duesOf(b, clock, toPay: Duration(minutes: shop.holdMinutes)).indexed)
         Reminder(
           id: _numberOf('${b.id}/$i'),
           keyId: b.id,

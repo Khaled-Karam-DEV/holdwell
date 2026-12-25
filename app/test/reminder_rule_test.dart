@@ -10,9 +10,10 @@ import 'keys.dart';
 /// The table in APP_SPEC 7, and every rule under it.
 void main() {
   final cairo = Clock('Africa/Cairo');
+  final toPay = Duration(minutes: demoPage.shop.holdMinutes);
   // Monday 11 January 2027. Thursday is the 14th.
   DateTime at(int day, int hour, [int minute = 0]) => cairo.instant(DateTime.utc(2027, 1, day), hour * 60 + minute)!;
-  List<(DateTime, bool, bool)> dues(Booking b) => [for (final d in duesOf(b, cairo)) (d.at, d.deadline, d.visit)];
+  List<(DateTime, bool, bool)> dues(Booking b) => [for (final d in duesOf(b, cairo, toPay: toPay)) (d.at, d.deadline, d.visit)];
 
   group('the examples in the spec', () {
     test('Thursday 10:00 gets Tuesday 20:00 and Wednesday 10:00', () {
@@ -29,6 +30,23 @@ void main() {
   test('booked less than a day before, it comes two hours before', () {
     expect(dues(key(at(14, 16), made: at(14, 11))), [(at(14, 14), false, true)]);
     expect(dues(key(at(14, 16), made: at(13, 16))), [(at(14, 14), false, true)], reason: 'exactly a day before');
+  });
+
+  test('held just before the day-before line and paid just after it, it still comes, once', () {
+    // The shop gives ten minutes to pay, and only the moment of the hold is known.
+    for (final (made, due) in [
+      (at(13, 15, 49), at(13, 16)),
+      (at(13, 15, 50), at(14, 14)),
+      (at(13, 15, 59), at(14, 14)),
+      (at(13, 16), at(14, 14)),
+    ]) {
+      final list = remindersOf([key(at(14, 16), made: made)], shop: demoPage.shop, clock: cairo, lang: Lang.en, now: made);
+      expect([for (final r in list) r.at], [due], reason: '$made');
+    }
+  });
+
+  test('one that comes minutes after the hold is still made', () {
+    expect(dues(key(at(14, 23), made: at(13, 19, 55), deposit: Deposit.none)), [(at(13, 20), false, true)]);
   });
 
   test('the edges of the night and of six hours', () {
@@ -67,7 +85,7 @@ void main() {
             // Close together near the visit, days apart further away.
             final made = start.subtract(Duration(minutes: 7 + i * 20 + i * i * 9));
             final why = '$start, $rule h, booked $made';
-            final list = duesOf(key(start, made: made, handBackHours: rule), cairo);
+            final list = duesOf(key(start, made: made, handBackHours: rule), cairo, toPay: toPay);
             final deadline = lastCall(start, rule);
             expect(list.length, lessThanOrEqualTo(2), reason: why);
             for (final d in list) {
@@ -93,17 +111,17 @@ void main() {
       (
         Lang.en,
         [
-          'Hang it back by Wednesday at 10:00 AM and your deposit comes back. Open the app to check.',
-          'Your key is for Thursday at 10:00 AM. Open the app to check.',
-          'Your key is for Thursday at 4:00 PM. Hang it back by Wednesday at 4:00 PM and your deposit comes back. Open the app to check.',
+          'Hang it back by Wednesday 13 January at 10:00 AM and your deposit comes back. Open the app to check.',
+          'Your key is for Thursday 14 January at 10:00 AM. Open the app to check.',
+          'Your key is for Thursday 14 January at 4:00 PM. Hang it back by Wednesday 13 January at 4:00 PM and your deposit comes back. Open the app to check.',
         ],
       ),
       (
         Lang.ar,
         [
-          'رجّعه قبل يوم الأربعاء الساعة 10:00 ص والعربون يرجعلك. افتح التطبيق واتأكد.',
-          'مفتاحك معاده يوم الخميس الساعة 10:00 ص. افتح التطبيق واتأكد.',
-          'مفتاحك معاده يوم الخميس الساعة 4:00 م. رجّعه قبل يوم الأربعاء الساعة 4:00 م والعربون يرجعلك. افتح التطبيق واتأكد.',
+          'رجّعه قبل يوم الأربعاء 13 يناير الساعة 10:00 ص والعربون يرجعلك. افتح التطبيق واتأكد.',
+          'مفتاحك معاده يوم الخميس 14 يناير الساعة 10:00 ص. افتح التطبيق واتأكد.',
+          'مفتاحك معاده يوم الخميس 14 يناير الساعة 4:00 م. رجّعه قبل يوم الأربعاء 13 يناير الساعة 4:00 م والعربون يرجعلك. افتح التطبيق واتأكد.',
         ],
       ),
     ]) {
