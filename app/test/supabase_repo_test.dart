@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdwell/data/supabase_repo.dart';
 import 'package:holdwell/data/types.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -62,6 +63,8 @@ void main() {
       (const SocketException('Software caused connection abort', osError: OSError('', 103)), true),
       (const HttpException('Connection closed before full header was received'), true),
       (TimeoutException('slow'), true),
+      (http.ClientException('Connection closed while receiving data'), true),
+      (const AuthException('upstream', statusCode: '503'), true),
       (const PostgrestException(message: '<html>', code: '502'), true),
     ]) {
       expect(mapSupabaseError(error), isA<Refused>().having((e) => (e.problem, e.sent), 'sent', (Problem.offline, sent)), reason: '$error');
