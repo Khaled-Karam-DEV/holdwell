@@ -128,11 +128,11 @@ class _HeldSheetState extends State<HeldSheet> {
               ),
               const SizedBox(height: 16),
               Text(
-                '${format.day(b.start)}, ${format.time(b.start)}',
+                '${format.day(b.start)}${format.comma}${format.time(b.start)}',
                 style: text.titleMedium,
               ),
               Text(
-                '${service?.name[store.lang] ?? ''}, ${format.length(minutes)}. ${person.name[store.lang]}, ${page.shop.name[store.lang]}',
+                '${service?.name[store.lang] ?? ''}${format.comma}${format.length(minutes)}. ${person.name[store.lang]}${format.comma}${page.shop.name[store.lang]}',
                 style: text.bodyMedium?.copyWith(color: soft),
               ),
               const SizedBox(height: 16),
@@ -156,16 +156,19 @@ class _HeldSheetState extends State<HeldSheet> {
                     ),
                 ],
               ),
-              TextField(
-                controller: _name,
-                maxLength: 80,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.name],
-                onChanged: (_) => setState(() {}),
-                style: const TextStyle(fontFamily: 'Rubik', letterSpacing: 0, color: ink),
-                decoration: InputDecoration(
-                  counterText: '',
-                  errorText: store.problem == Problem.noName ? say.problems[Problem.noName] : null,
+              Semantics(
+                label: say.yourName,
+                child: TextField(
+                  controller: _name,
+                  maxLength: 80,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.name],
+                  onChanged: (_) => setState(() {}),
+                  style: const TextStyle(fontFamily: 'Rubik', letterSpacing: 0, color: ink),
+                  decoration: InputDecoration(
+                    counterText: '',
+                    errorText: store.problem == Problem.noName ? say.problems[Problem.noName] : null,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -176,14 +179,17 @@ class _HeldSheetState extends State<HeldSheet> {
               const SizedBox(height: 6),
               Directionality(
                 textDirection: TextDirection.ltr,
-                child: TextField(
-                  controller: _phone,
-                  maxLength: 24,
-                  keyboardType: TextInputType.phone,
-                  autofillHints: const [AutofillHints.telephoneNumber],
-                  onChanged: (_) => setState(() {}),
-                  style: const TextStyle(fontFamily: 'Rubik', letterSpacing: 0, color: ink, fontFeatures: tabular),
-                  decoration: const InputDecoration(counterText: ''),
+                child: Semantics(
+                  label: '${say.phone} (${say.optional})',
+                  child: TextField(
+                    controller: _phone,
+                    maxLength: 24,
+                    keyboardType: TextInputType.phone,
+                    autofillHints: const [AutofillHints.telephoneNumber],
+                    onChanged: (_) => setState(() {}),
+                    style: const TextStyle(fontFamily: 'Rubik', letterSpacing: 0, color: ink, fontFeatures: tabular),
+                    decoration: const InputDecoration(counterText: ''),
+                  ),
                 ),
               ),
               if (b.depositAmount > 0) ...[

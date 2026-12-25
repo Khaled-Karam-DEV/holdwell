@@ -177,7 +177,7 @@ class WallScreen extends StatelessWidget {
                               selected: selected,
                               empty: d.left == 0,
                               semanticLabel:
-                                  '${format.day(noon)}, ${d.hooks.isNotEmpty ? say.keysLeft(d.left) : say.closedDay}',
+                                  '${format.day(noon)}${format.comma}${d.hooks.isNotEmpty ? say.keysLeft(d.left) : say.closedDay}',
                               onTap: () => store.setDay(d.day),
                             );
                           },
@@ -459,6 +459,8 @@ class _ServicePicker extends StatelessWidget {
           child: DropdownButton<String>(
             value: selected.id,
             isExpanded: true,
+            // Large text needs more than one line's height.
+            itemHeight: null,
             borderRadius: BorderRadius.circular(10),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             dropdownColor: paper,
@@ -469,9 +471,7 @@ class _ServicePicker extends StatelessWidget {
                 DropdownMenuItem<String>(
                   value: s.id,
                   child: Text(
-                    '${s.name[lang]}, ${format.length(s.minutes)}, ${format.money(s.price)}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                    [s.name[lang], format.length(s.minutes), format.money(s.price)].join(format.comma),
                     style: const TextStyle(fontFamily: 'Rubik', letterSpacing: 0, color: ink),
                   ),
                 ),
@@ -509,6 +509,7 @@ class _DayButton extends StatelessWidget {
       button: true,
       selected: selected,
       label: semanticLabel,
+      onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,

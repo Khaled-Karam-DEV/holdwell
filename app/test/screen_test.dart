@@ -289,6 +289,115 @@ void main() {
     expect(keys, findsWidgets);
   });
 
+  testWidgets('a screen reader can press every button on the wall, and take a key', (t) async {
+    phone(t);
+    final repo = DemoRepo(now: () => baseNow);
+    await t.pumpWidget(Holdwell(repo: repo, keep: MemoryKeepStore(), now: () => baseNow));
+    await t.pumpAndSettle();
+    final buttons = find.semantics.byFlag(ui.SemanticsFlag.isButton);
+    expect(buttons.evaluate().length, greaterThan(20));
+    expect(
+      [for (final n in buttons.evaluate()) if (!n.getSemanticsData().hasAction(ui.SemanticsAction.tap)) n.label],
+      isEmpty,
+    );
+
+    t.semantics.tap(find.semantics.byLabel(RegExp('^Thursday 14 January, ')));
+    await t.pumpAndSettle();
+    t.semantics.tap(find.semantics.byLabel(RegExp('^Take the ')).first);
+    await t.pumpAndSettle();
+    expect(find.byType(HeldSheet), findsOneWidget);
+    expect((await repo.mine()).single.start.day, 14);
+  });
+
+  testWidgets('a screen reader hears each empty hook alone, and what each field is for', (t) async {
+    phone(t);
+    await t.pumpWidget(Holdwell(repo: DemoRepo(now: () => baseNow), keep: MemoryKeepStore(), now: () => baseNow));
+    await t.pumpAndSettle();
+    final gone = [
+      for (final w in t.widgetList<PullKeySeat>(find.byType(PullKeySeat)))
+        if (w.primaryKey == null) w.noKeySemanticLabel,
+    ];
+    expect(gone.length, greaterThan(1));
+    for (final label in gone) {
+      expect(find.semantics.byLabel(label), findsOne);
+    }
+
+    await t.tap(await _firstKey(t));
+    await t.pumpAndSettle();
+    final fields = find.byType(EditableText);
+    expect(t.getSemantics(fields.at(0)).label, 'Your name');
+    expect(t.getSemantics(fields.at(1)).label, 'Phone (optional)');
+    t.semantics.tap(find.semantics.byLabel('Your name').last);
+    await t.pump();
+    expect(t.widget<EditableText>(fields.at(0)).focusNode.hasFocus, isTrue);
+  });
+
+  testWidgets('a finger that goes up on a key moves the page, and takes nothing', (t) async {
+    phone(t);
+    final repo = DemoRepo(now: () => baseNow);
+    await t.pumpWidget(Holdwell(repo: repo, keep: MemoryKeepStore(), now: () => baseNow));
+    await t.pumpAndSettle();
+    final page = t.state<ScrollableState>(
+      find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first,
+    ).position;
+
+    final hand = await t.startGesture(t.getCenter(await _firstKey(t)));
+    for (var i = 0; i < 10; i++) {
+      await hand.moveBy(const Offset(0, -15));
+    }
+    expect(page.pixels, greaterThan(100));
+    for (var i = 0; i < 10; i++) {
+      await hand.moveBy(const Offset(0, 15));
+    }
+    await hand.up();
+    await t.pumpAndSettle();
+    expect(find.byType(HeldSheet), findsNothing);
+    expect(await repo.mine(), isEmpty);
+  });
+
+  for (final locale in ['en', 'ar']) {
+    testWidgets('large text never cuts the price of the chosen service, in $locale', (t) async {
+      phone(t, width: 320, locale: locale, scale: 2);
+      await t.pumpWidget(Holdwell(repo: DemoRepo(now: () => baseNow), keep: MemoryKeepStore(), now: () => baseNow));
+      await t.pumpAndSettle();
+      final box = find.byType(DropdownButton<String>);
+      final words = t.renderObject<RenderParagraph>(
+        find.descendant(of: box, matching: find.textContaining('650')).last,
+      );
+      final whole = (TextPainter(text: words.text, textDirection: words.textDirection, textScaler: words.textScaler)
+            ..layout(maxWidth: words.size.width))
+          .height;
+      expect(words.size.height, whole);
+      expect(t.getSize(box).height, greaterThanOrEqualTo(whole));
+    });
+  }
+
+  testWidgets('Arabic lines have Arabic commas, also the ones only heard', (t) async {
+    phone(t, locale: 'ar');
+    await t.pumpWidget(Holdwell(repo: DemoRepo(now: () => baseNow), keep: MemoryKeepStore(), now: () => baseNow));
+    await t.pumpAndSettle();
+    final say = Say.of(Lang.ar);
+    void check(String where) {
+      final said = [
+        for (final x in t.widgetList<RichText>(find.byType(RichText))) x.text.toPlainText(),
+        for (final n in find.semantics.byPredicate((n) => n.label.isNotEmpty).evaluate()) n.label,
+      ];
+      expect(said.where((x) => x.contains(', ')), isEmpty, reason: where);
+    }
+
+    check('wall');
+    await t.tap(await _firstKey(t));
+    await t.pumpAndSettle();
+    check('Held');
+    await t.enterText(find.byType(TextField).first, 'منى');
+    await t.pump();
+    await t.ensureVisible(find.byType(FilledButton));
+    await t.tap(find.byType(FilledButton));
+    await t.pumpAndSettle();
+    expect(find.text(say.takeAnother), findsOneWidget);
+    check('Yours');
+  });
+
   testWidgets('pulling a key 40 pixels takes it, less lets it swing back', (t) async {
     phone(t);
     final repo = DemoRepo(now: () => baseNow);

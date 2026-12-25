@@ -120,7 +120,7 @@ class _YoursSheetState extends State<YoursSheet> with SingleTickerProviderStateM
                                 backLines: [
                                   page.shop.name[store.lang],
                                   b.name,
-                                  '${format.shortWeekday(clock.day(b.start))} ${clock.day(b.start).day}, $timeLabel',
+                                  '${format.shortWeekday(clock.day(b.start))} ${clock.day(b.start).day}${format.comma}$timeLabel',
                                 ],
                               ),
                             )

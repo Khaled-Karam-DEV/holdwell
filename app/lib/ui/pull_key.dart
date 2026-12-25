@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
@@ -58,6 +59,15 @@ class PullKeySeat extends StatefulWidget {
 
   @override
   State<PullKeySeat> createState() => _PullKeySeatState();
+}
+
+/// A key only comes down. A finger that goes up is scrolling the page.
+class _PullDown extends VerticalDragGestureRecognizer {
+  _PullDown({super.debugOwner});
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(PointerDeviceKind pointerDeviceKind, double? deviceTouchSlop) =>
+      globalDistanceMoved > 0 && super.hasSufficientGlobalDistanceToAccept(pointerDeviceKind, deviceTouchSlop);
 }
 
 const _lean = [-2.5, 1.8, -1.0, 2.6, 1.0, -1.8, 2.0, -0.8];
@@ -139,6 +149,29 @@ class _PullKeySeatState extends State<PullKeySeat> with TickerProviderStateMixin
     widget.onTake(p, _ringGlobal());
   }
 
+  void _pullStarts(DragStartDetails _) => _pulledPast = false;
+
+  void _pullMoves(DragUpdateDetails moved) {
+    setState(() {
+      _dragY = (_dragY + moved.delta.dy).clamp(-12.0, 96.0);
+      _dragX = (_dragX + moved.delta.dx).clamp(-26.0, 26.0);
+    });
+    if (!_pulledPast && _dragY >= _pullThreshold) {
+      _pulledPast = true;
+      _dropBack();
+      _takeNow();
+    }
+  }
+
+  void _pullEnds(DragEndDetails _) {
+    if (_pulledPast) return;
+    final kick = _dragX.sign * math.min(200, _dragY * 4);
+    _dropBack();
+    _pushSwing(kick == 0 ? 120 : kick);
+  }
+
+  void _dropBack() => setState(() => _dragX = _dragY = 0);
+
   @override
   void dispose() {
     widget.rattle.removeListener(_onRattle);
@@ -156,6 +189,7 @@ class _PullKeySeatState extends State<PullKeySeat> with TickerProviderStateMixin
 
     if (!hasAny) {
       return Semantics(
+        container: true,
         label: widget.noKeySemanticLabel,
         excludeSemantics: true,
         child: SizedBox(
@@ -186,108 +220,88 @@ class _PullKeySeatState extends State<PullKeySeat> with TickerProviderStateMixin
 
     final pivotY = keyRing * scale;
     return Semantics(
+      container: true,
       button: enabled,
       enabled: enabled,
+      onTap: enabled ? _takeNow : null,
       label: enabled ? widget.semanticLabel : widget.noKeySemanticLabel,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: enabled ? _takeNow : null,
-        onVerticalDragStart: enabled ? (_) { _pulledPast = false; } : null,
-        onVerticalDragUpdate: enabled
-            ? (details) {
-                setState(() {
-                  _dragY = (_dragY + details.delta.dy).clamp(-12.0, 96.0);
-                  _dragX = (_dragX + details.delta.dx).clamp(-26.0, 26.0);
-                });
-                if (!_pulledPast && _dragY >= _pullThreshold) {
-                  _pulledPast = true;
-                  setState(() {
-                    _dragY = 0;
-                    _dragX = 0;
-                  });
-                  _takeNow();
-                }
-              }
-            : null,
-        onVerticalDragEnd: enabled
-            ? (_) {
-                if (!_pulledPast) {
-                  final kick = _dragX.sign * math.min(200, _dragY * 4);
-                  setState(() {
-                    _dragY = 0;
-                    _dragX = 0;
-                  });
-                  _pushSwing(kick == 0 ? 120 : kick);
-                }
-              }
-            : null,
-        onVerticalDragCancel: () {
-          setState(() {
-            _dragY = 0;
-            _dragX = 0;
-          });
-        },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              HookMark(key: widget.hookKey, width: 16),
-              Transform.translate(
-                offset: Offset(_dragX * 0.35, -10 + _dragY),
-                child: SizedBox(
-                  width: widget.fobWidth,
-                  height: fobHeight,
-                  child: AnimatedBuilder(
-                    animation: Listenable.merge([_swing, _enter]),
-                    builder: (context, child) {
-                      final dragTilt = _dragX * 0.45;
-                      final angle = (_swing.value + dragTilt) * math.pi / 180;
-                      final enterY = (1 - _enter.value) * -14;
-                      final opacity = _enter.value.clamp(0.0, 1.0);
-                      return Opacity(
-                        opacity: opacity,
-                        child: Transform.translate(
-                          offset: Offset(0, enterY),
-                          child: Transform.rotate(
-                            angle: angle,
-                            alignment: Alignment(0, -1 + (2 * pivotY / fobHeight)),
-                            child: child,
+        child: RawGestureDetector(
+          gestures: {
+            if (enabled)
+              _PullDown: GestureRecognizerFactoryWithHandlers<_PullDown>(
+                () => _PullDown(debugOwner: this),
+                (pull) => pull
+                  ..onStart = _pullStarts
+                  ..onUpdate = _pullMoves
+                  ..onEnd = _pullEnds
+                  ..onCancel = _dropBack,
+              ),
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                HookMark(key: widget.hookKey, width: 16),
+                Transform.translate(
+                  offset: Offset(_dragX * 0.35, -10 + _dragY),
+                  child: SizedBox(
+                    width: widget.fobWidth,
+                    height: fobHeight,
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge([_swing, _enter]),
+                      builder: (context, child) {
+                        final dragTilt = _dragX * 0.45;
+                        final angle = (_swing.value + dragTilt) * math.pi / 180;
+                        final enterY = (1 - _enter.value) * -14;
+                        final opacity = _enter.value.clamp(0.0, 1.0);
+                        return Opacity(
+                          opacity: opacity,
+                          child: Transform.translate(
+                            offset: Offset(0, enterY),
+                            child: Transform.rotate(
+                              angle: angle,
+                              alignment: Alignment(0, -1 + (2 * pivotY / fobHeight)),
+                              child: child,
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                    child: RepaintBoundary(
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        alignment: Alignment.topCenter,
-                        children: [
-                          for (final (deep, item) in widget.keys.indexed.toList().reversed)
-                            Visibility(
-                              visible: item.id != widget.awayPersonId,
-                              maintainState: true,
-                              maintainAnimation: true,
-                              maintainSize: true,
-                              child: Transform.rotate(
-                                angle: (deep == 0 ? 0 : (deep == 1 ? 14 : -14)) * math.pi / 180,
-                                alignment: Alignment(0, -1 + (2 * pivotY / fobHeight)),
-                                child: KeyFob(
-                                  tone: item.tone,
-                                  width: widget.fobWidth,
-                                  label: widget.label,
-                                  name: widget.showPersonName ? item.name : null,
-                                  keyed: deep == 0,
+                        );
+                      },
+                      child: RepaintBoundary(
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          alignment: Alignment.topCenter,
+                          children: [
+                            for (final (deep, item) in widget.keys.indexed.toList().reversed)
+                              Visibility(
+                                visible: item.id != widget.awayPersonId,
+                                maintainState: true,
+                                maintainAnimation: true,
+                                maintainSize: true,
+                                child: Transform.rotate(
+                                  angle: (deep == 0 ? 0 : (deep == 1 ? 14 : -14)) * math.pi / 180,
+                                  alignment: Alignment(0, -1 + (2 * pivotY / fobHeight)),
+                                  child: KeyFob(
+                                    tone: item.tone,
+                                    width: widget.fobWidth,
+                                    label: widget.label,
+                                    name: widget.showPersonName ? item.name : null,
+                                    keyed: deep == 0,
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
