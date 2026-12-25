@@ -105,6 +105,8 @@ test('words.json: what is said', () => {
       hours: [2, 12, 24, 48].map((h) => [h, f.hours(h)]),
       weekdays: Array.from({ length: 7 }, (_, i) => at(`2027-01-${10 + i}`)).map((d) => [f.weekday(d), f.longWeekday(d)]),
       days: Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padStart(2, '0')}-0${(i % 9) + 1}`).map((d) => [d, plain(f.day(at(d)))]),
+      // A weekday alone, until it could be two different days.
+      until: [[1, 600], [5, 719], [5, 721], [13, 810]].map(([days, m]) => [days, m, plain(f.until(at(`2027-01-${12 + days}`, m), at('2027-01-12')))]),
       times: [0, 5, 545, 719, 720, 810, 1439].map((m) => [m, plain(f.time(at('2027-01-12', m))), plain(f.when(at('2027-01-12', m)))]),
     }
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holdwell/ui/fob.dart';
 import 'package:holdwell/ui/pull_key.dart';
 
 typedef _Key = ({String id, int tone, String name});
@@ -45,6 +46,7 @@ void main() {
         await t.pumpAndSettle();
         final key = find.byType(PullKeySeat);
 
+        final hung = t.getTopLeft(find.byType(KeyFob)).dy;
         final finger = await t.startGesture(t.getCenter(key));
         for (var i = 0; i < pulled; i += 10) {
           await finger.moveBy(const Offset(0, 10));
@@ -61,6 +63,7 @@ void main() {
 
         change(() => gone = false);
         await t.pumpAndSettle();
+        expect(t.getTopLeft(find.byType(KeyFob)).dy, hung, reason: "back on its hook");
         await t.tap(key);
         expect(taken, before + 1, reason: 'the next one can be taken');
       });

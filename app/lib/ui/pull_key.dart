@@ -108,6 +108,13 @@ class _PullKeySeatState extends State<PullKeySeat> with TickerProviderStateMixin
     });
   }
 
+  @override
+  void didUpdateWidget(PullKeySeat old) {
+    super.didUpdateWidget(old);
+    // Gone under a finger, so nobody lets go of it. The next one starts on its hook.
+    if (widget.primaryKey == null) _dragX = _dragY = 0;
+  }
+
   void _onRattle() {
     if (!mounted || widget.rattle.seq == _lastRattleSeq) return;
     _lastRattleSeq = widget.rattle.seq;

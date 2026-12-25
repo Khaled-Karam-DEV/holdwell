@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdwell/data/demo_repo.dart';
 import 'package:holdwell/data/repo.dart';
+import 'package:holdwell/data/store.dart';
 import 'package:holdwell/data/types.dart';
 import 'package:holdwell/keep/prefs.dart';
 import 'package:holdwell/main.dart';
@@ -396,6 +397,42 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text(say.takeAnother), findsOneWidget);
     check('Yours');
+  });
+
+  testWidgets('Back goes to the wall from My keys and from Yours, and a held key stays', (t) async {
+    phone(t);
+    final repo = DemoRepo(now: () => baseNow);
+    await t.pumpWidget(Holdwell(repo: repo, keep: MemoryKeepStore(), now: () => baseNow));
+    await t.pumpAndSettle();
+    final store = t.widget<AppShell>(find.byType(AppShell)).store;
+    var left = 0;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemNavigator.pop') left++;
+      return null;
+    });
+    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    Future<void> back() async {
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+    }
+
+    store.setTab(1);
+    await t.pumpAndSettle();
+    await back();
+    expect((store.tab, left), (0, 0));
+
+    await t.tap(await _firstKey(t));
+    await t.pumpAndSettle();
+    await back();
+    expect((left, (await repo.mine()).length), (1, 1), reason: 'the app closes and the key stays held');
+    expect(find.byType(HeldSheet), findsOneWidget);
+
+    await store.confirm('Mona', '');
+    await t.pumpAndSettle();
+    await back();
+    expect((store.side is SidePick, store.tab, left), (true, 0, 1));
+    await back();
+    expect(left, 2);
   });
 
   testWidgets('pulling a key 40 pixels takes it, less lets it swing back', (t) async {

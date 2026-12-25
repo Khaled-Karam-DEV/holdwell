@@ -146,140 +146,151 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
     final showSheet = side is SideHeld || side is SideYours;
     final showCord = showSheet && store.away != null;
     final upcoming = store.upcomingCount;
+    final toWall = side is SideYours || (side is SidePick && store.tab != 0);
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        systemNavigationBarColor: wall,
-        systemNavigationBarIconBrightness: Brightness.dark,
-      ),
-      child: Scaffold(
-        body: SafeArea(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Stack(
-                key: _overlayKey,
-                children: [
-                  // The sheet covers the wall, so a screen reader must not reach it either.
-                  ExcludeSemantics(
-                    excluding: showSheet,
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: store.tab == 0
-                              ? WallScreen(
-                                  store: store,
-                                  rattle: _rattle,
-                                  hookKeys: _hookKeys,
-                                  onTake: _onTake,
-                                )
-                              : MineScreen(store: store, reminders: widget.reminders),
-                        ),
-                        if (!showSheet)
-                          _BottomWords(
-                            tab: store.tab,
-                            wallLabel: say.wallTab,
-                            mineLabel: upcoming > 0 ? '${say.myKeys} $upcoming' : say.myKeys,
-                            onSelect: store.setTab,
+    // Back closes the app only from the wall. A held key has its own button, and leaving keeps it.
+    return PopScope<void>(
+      canPop: !toWall,
+      onPopInvokedWithResult: (left, _) {
+        if (left) return;
+        store
+          ..dismissSide()
+          ..setTab(0);
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.dark,
+          systemNavigationBarColor: wall,
+          systemNavigationBarIconBrightness: Brightness.dark,
+        ),
+        child: Scaffold(
+          body: SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Stack(
+                  key: _overlayKey,
+                  children: [
+                    // The sheet covers the wall, so a screen reader must not reach it either.
+                    ExcludeSemantics(
+                      excluding: showSheet,
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: store.tab == 0
+                                ? WallScreen(
+                                    store: store,
+                                    rattle: _rattle,
+                                    hookKeys: _hookKeys,
+                                    onTake: _onTake,
+                                  )
+                                : MineScreen(store: store, reminders: widget.reminders),
                           ),
-                      ],
-                    ),
-                  ),
-                  if (showSheet)
-                    Positioned.fill(
-                      child: ColoredBox(
-                        color: wall,
-                        child: Column(
-                          children: [
-                            // Keep a quiet strip of green wall above the sheet showing the rail and hook.
-                            SizedBox(
-                              height: _stripHeight,
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  Positioned(
-                                    left: 20,
-                                    right: 20,
-                                    top: 34,
-                                    child: Container(
-                                      height: 6,
-                                      decoration: BoxDecoration(color: rail, borderRadius: BorderRadius.circular(3)),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    top: 28,
-                                    child: HookMark(key: _sheetHookKey, width: 16),
-                                  ),
-                                ],
-                              ),
+                          if (!showSheet)
+                            _BottomWords(
+                              tab: store.tab,
+                              wallLabel: say.wallTab,
+                              mineLabel: upcoming > 0 ? '${say.myKeys} $upcoming' : say.myKeys,
+                              onSelect: store.setTab,
                             ),
-                            Expanded(
-                              child: Align(
-                                alignment: Alignment.bottomCenter,
-                                child: NotificationListener<ScrollUpdateNotification>(
-                                  onNotification: (moved) {
-                                    if (moved.metrics.axis == Axis.vertical) _sheetScroll.value = moved.metrics.pixels;
-                                    return false;
-                                  },
-                                  child: SizedBox.expand(
-                                    child: side is SideHeld
-                                        ? HeldSheet(
-                                            key: ValueKey('held-${side.booking.id}'),
-                                            store: store,
-                                            booking: side.booking,
-                                            slotKey: _sheetSlotKey,
-                                            hideSlotFob: _flying,
-                                          )
-                                        : YoursSheet(
-                                            key: ValueKey('yours-${(side as SideYours).booking.id}'),
-                                            store: store,
-                                            reminders: widget.reminders,
-                                            booking: side.booking,
-                                            slotKey: _sheetSlotKey,
-                                          ),
+                        ],
+                      ),
+                    ),
+                    if (showSheet)
+                      Positioned.fill(
+                        child: ColoredBox(
+                          color: wall,
+                          child: Column(
+                            children: [
+                              // Keep a quiet strip of green wall above the sheet showing the rail and hook.
+                              SizedBox(
+                                height: _stripHeight,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    Positioned(
+                                      left: 20,
+                                      right: 20,
+                                      top: 34,
+                                      child: Container(
+                                        height: 6,
+                                        decoration: BoxDecoration(color: rail, borderRadius: BorderRadius.circular(3)),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      top: 28,
+                                      child: HookMark(key: _sheetHookKey, width: 16),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: NotificationListener<ScrollUpdateNotification>(
+                                    onNotification: (moved) {
+                                      if (moved.metrics.axis == Axis.vertical) _sheetScroll.value = moved.metrics.pixels;
+                                      return false;
+                                    },
+                                    child: SizedBox.expand(
+                                      child: side is SideHeld
+                                          ? HeldSheet(
+                                              key: ValueKey('held-${side.booking.id}'),
+                                              store: store,
+                                              booking: side.booking,
+                                              slotKey: _sheetSlotKey,
+                                              hideSlotFob: _flying,
+                                            )
+                                          : YoursSheet(
+                                              key: ValueKey('yours-${(side as SideYours).booking.id}'),
+                                              store: store,
+                                              reminders: widget.reminders,
+                                              booking: side.booking,
+                                              slotKey: _sheetSlotKey,
+                                            ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  if (showCord)
-                    Positioned.fill(
-                      child: CordOverlay(
-                        hookRing: _hookRing,
-                        keyRing: _flightRing,
-                        cut: store.cordCut,
-                        repaintListenable: _cordMoves,
-                        maxSag: 26,
+                    if (showCord)
+                      Positioned.fill(
+                        child: CordOverlay(
+                          hookRing: _hookRing,
+                          keyRing: _flightRing,
+                          cut: store.cordCut,
+                          repaintListenable: _cordMoves,
+                          maxSag: 26,
+                        ),
                       ),
-                    ),
-                  if (_flying)
-                    AnimatedBuilder(
-                      animation: _flight,
-                      builder: (context, _) {
-                        final p = _flightRing() ?? _flyFrom;
-                        const w = 78.0;
-                        final scale = w / keySize.width;
-                        final tilt = math.sin(_flight.value.clamp(0.0, 1.0) * math.pi) * -0.18;
-                        return Positioned(
-                          left: p.dx - w / 2,
-                          top: p.dy - keyRing * scale,
-                          child: IgnorePointer(
-                            child: Transform.rotate(
-                              angle: tilt,
-                              alignment: Alignment(0, -1 + (2 * keyRing / keySize.height)),
-                              child: KeyFob(tone: _flyTone, width: w, label: _flyLabel, keyed: true),
+                    if (_flying)
+                      AnimatedBuilder(
+                        animation: _flight,
+                        builder: (context, _) {
+                          final p = _flightRing() ?? _flyFrom;
+                          const w = 78.0;
+                          final scale = w / keySize.width;
+                          final tilt = math.sin(_flight.value.clamp(0.0, 1.0) * math.pi) * -0.18;
+                          return Positioned(
+                            left: p.dx - w / 2,
+                            top: p.dy - keyRing * scale,
+                            child: IgnorePointer(
+                              child: Transform.rotate(
+                                angle: tilt,
+                                alignment: Alignment(0, -1 + (2 * keyRing / keySize.height)),
+                                child: KeyFob(tone: _flyTone, width: w, label: _flyLabel, keyed: true),
+                              ),
                             ),
-                          ),
-                        );
-                      },
-                    ),
-                ],
+                          );
+                        },
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

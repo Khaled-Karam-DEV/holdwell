@@ -245,6 +245,26 @@ void main() {
     expect(t.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNotNull);
   });
 
+  testWidgets('a deadline next week has its date, on every screen that names it', (t) async {
+    final far = DateTime.utc(2027, 1, 22, 8);
+    shop.rows = [key(far, made: monday)];
+    await open(t);
+    expect(find.textContaining('Hang it back by Thursday 21 January at 10:00'), findsOneWidget);
+
+    final repo = DemoRepo(now: () => now);
+    await t.pumpWidget(Holdwell(key: UniqueKey(), repo: repo, keep: MemoryKeepStore(), now: () => now));
+    await t.pumpAndSettle();
+    final store = t.widget<AppShell>(find.byType(AppShell)).store;
+    store.setDay(DateTime.utc(2027, 1, 22));
+    final hook = store.currentDay!.hooks.firstWhere((h) => h.free.isNotEmpty);
+    await store.take(hook.at!, demoPage.people.firstWhere((p) => p.id == hook.free.first));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Hang it back by Thursday 21 January at '), findsOneWidget);
+    await store.confirm('Mona', '');
+    await t.pumpAndSettle();
+    expect(find.textContaining('Hang it back by Thursday 21 January at ', skipOffstage: false), findsOneWidget);
+  });
+
   testWidgets('Arabic lines have Arabic commas', (t) async {
     await open(t, lang: Lang.ar, height: 1600);
     now = now.add(const Duration(days: 7));

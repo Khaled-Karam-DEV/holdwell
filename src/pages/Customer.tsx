@@ -233,7 +233,7 @@ function Held({ b, now, away, note, shop, services, people, onPay, onBack, cargo
   )
 }
 
-const ruleFor = (b: Booking, now: number, { t, f }: ReturnType<typeof useSay>) => (!b.depositAmount ? t.untilNone : inTime(b, now) ? t.untilWhen(f.when(lastCall(b))) : t.untilPast)
+const ruleFor = (b: Booking, now: number, { t, f }: ReturnType<typeof useSay>) => (!b.depositAmount ? t.untilNone : inTime(b, now) ? t.untilWhen(f.until(lastCall(b), now)) : t.untilPast)
 
 function Yours({ b, shop, people, cargo, onDone }: Around & { b: Booking; cargo: { tone: number; label: string }; onDone(): void }) {
   const say = useSay()

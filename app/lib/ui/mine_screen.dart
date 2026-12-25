@@ -192,7 +192,7 @@ class _KeyRow extends StatelessWidget {
   String get _rule {
     if (lost) return say.cantCheck;
     if (booking.depositAmount == 0) return say.untilNone;
-    return _comesBack ? say.untilWhen(format.when(lastCall(booking.start, booking.handBackHours))) : say.untilPast;
+    return _comesBack ? say.untilWhen(format.until(lastCall(booking.start, booking.handBackHours), now: now)) : say.untilPast;
   }
 
   /// Said before the tap, from this key's own rule.

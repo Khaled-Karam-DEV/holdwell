@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { Lang, Problem } from '../data/types'
-import { stamp } from './time'
+import { MIN, stamp } from './time'
 
 const en = {
   dir: 'ltr' as 'ltr' | 'rtl', other: 'العربية',
@@ -79,10 +79,17 @@ const locale = (l: Lang) => (l === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB')
 export const format = (lang: Lang, tz: string) => {
   const make = (o: Intl.DateTimeFormatOptions) => { const f = new Intl.DateTimeFormat(locale(lang), { timeZone: tz, ...o }); return (at: number) => f.format(at) }
   const time12 = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true })
+  const longWeekday = make({ weekday: 'long' }), when = (at: number) => `${longWeekday(at)} ${time12.format(at)}`
   return {
-    weekday: make({ weekday: 'short' }), longWeekday: make({ weekday: 'long' }), date: make({ day: 'numeric' }), month: make({ month: 'long' }),
+    weekday: make({ weekday: 'short' }), longWeekday, date: make({ day: 'numeric' }), month: make({ month: 'long' }),
     day: make({ weekday: 'long', day: 'numeric', month: 'long' }), time: (at: number) => time12.format(at).replace(/\s/g, '\u00a0'),
-    when: (at: number) => `${make({ weekday: 'long' })(at)} ${time12.format(at)}`,
+    when,
+    /** A deadline. A weekday alone is clear for six days. */
+    until: (at: number, now: number) => {
+      if (at - now < 6 * 1440 * MIN) return when(at)
+      const date = `${longWeekday(at)} ${make({ day: 'numeric' })(at)} ${make({ month: 'long' })(at)}`
+      return lang === 'ar' ? `يوم ${date} الساعة ${time12.format(at)}` : `${date} at ${time12.format(at)}`
+    },
     money: (p: number) => (lang === 'ar' ? `${(p / 100).toLocaleString('en-US')} ج.م` : `EGP ${(p / 100).toLocaleString('en-US')}`),
     length: (m: number) => {
       const [h, r] = [Math.floor(m / 60), m % 60]

@@ -66,7 +66,7 @@ class _HeldSheetState extends State<HeldSheet> {
     final ruleText = b.depositAmount == 0
         ? say.untilNone
         : inTime(b.start, b.handBackHours, store.shopNow)
-            ? say.untilWhen(format.when(lastCall(b.start, b.handBackHours)))
+            ? say.untilWhen(format.until(lastCall(b.start, b.handBackHours), now: store.shopNow))
             : say.untilPast;
 
     return Semantics(

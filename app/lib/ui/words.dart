@@ -231,7 +231,7 @@ final _en = Say._(
   remindWhy: 'This phone can remind you before your visit, and before the last moment to get a deposit back.',
   remindMe: 'Remind me',
   remindOn: 'Reminders are on. You can turn them off in My keys.',
-  remindOff: "Reminders are off, because notifications are off for Holdwell. You can turn them on in the phone's settings.",
+  remindOff: "Reminders are off, because their notifications are turned off on this phone. You can turn them on in the phone's settings.",
   remindBroken: "Reminders don't work on this phone right now. Your keys are safe.",
   phoneSettings: 'Open settings',
   remindNow: 'See a reminder now',
@@ -326,7 +326,7 @@ final _ar = Say._(
   remindWhy: 'الموبايل ممكن يفكّرك قبل معادك، وقبل آخر وقت ترجّع فيه العربون.',
   remindMe: 'فكّرني',
   remindOn: 'التذكير شغال. تقدر تقفله من مفاتيحي.',
-  remindOff: 'التذكير مقفول عشان إشعارات Holdwell مقفولة. ممكن تفتحها من إعدادات الموبايل.',
+  remindOff: 'التذكير مقفول عشان إشعاراته مقفولة على الموبايل ده. ممكن تفتحها من إعدادات الموبايل.',
   remindBroken: 'التذكير مش شغال على الموبايل ده دلوقتي. مفاتيحك في أمان.',
   phoneSettings: 'افتح الإعدادات',
   remindNow: 'شوف تذكير دلوقتي',
@@ -390,6 +390,9 @@ class Format {
     final d = clock.day(at), date = '${longWeekday(d)} ${d.day} ${_months[lang]![d.month - 1]}';
     return _ar ? 'يوم $date الساعة ${time(at)}' : '$date at ${time(at)}';
   }
+
+  /// A deadline. A weekday alone is clear for six days.
+  String until(DateTime at, {required DateTime now}) => at.difference(now) < const Duration(days: 6) ? when(at) : dayAt(at);
 
   /// From whole piastres.
   String money(int p) {

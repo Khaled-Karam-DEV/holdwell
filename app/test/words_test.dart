@@ -100,6 +100,10 @@ void main() {
         for (final r in rows('days')) {
           expect(f.day(cairo.instant(day(r[0]), 720)!), r[1]);
         }
+        for (final r in rows('until')) {
+          final at = cairo.instant(DateTime.utc(2027, 1, 12 + (r[0] as int)), r[1] as int)!;
+          expect(plain(f.until(at, now: cairo.instant(DateTime.utc(2027, 1, 12), 720)!)), r[2]);
+        }
         for (final r in rows('times')) {
           final at = cairo.instant(DateTime.utc(2027, 1, 12), r[0] as int)!;
           expect([plain(f.time(at)), plain(f.when(at))], [r[1], r[2]]);
