@@ -48,7 +48,7 @@ class _MineScreenState extends State<MineScreen> {
 
   String _checked(Format format, DateTime at, DateTime now) =>
       // A weekday alone is clear for six days.
-      now.difference(at) < const Duration(days: 6) ? format.when(at) : '${format.day(at)}, ${format.time(at)}';
+      now.difference(at) < const Duration(days: 6) ? format.when(at) : '${format.day(at)}${format.comma}${format.time(at)}';
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +88,7 @@ class _MineScreenState extends State<MineScreen> {
       say: say,
       now: now,
       hand: hand?.id == b.id ? hand : null,
+      waits: hand?.open ?? false,
       sure: _sure == b.id,
       onSure: (open) => setState(() => _sure = open ? b.id : null),
       onHandBack: () => store.handBack(b.id),
@@ -162,6 +163,7 @@ class _KeyRow extends StatelessWidget {
     required this.say,
     required this.now,
     required this.hand,
+    required this.waits,
     required this.sure,
     required this.onSure,
     required this.onHandBack,
@@ -177,6 +179,9 @@ class _KeyRow extends StatelessWidget {
   final Say say;
   final DateTime now;
   final HandBack? hand;
+
+  /// One key is being hung back, this one or another.
+  final bool waits;
   final bool sure;
   final ValueChanged<bool> onSure;
   final VoidCallback onHandBack;
@@ -202,8 +207,8 @@ class _KeyRow extends StatelessWidget {
     };
     if (what == null) return say.past;
     return switch (booking.deposit) {
-      Deposit.returned => '$what, ${say.depositBack(_money)}',
-      Deposit.kept => '$what, ${say.depositKept(_money)}',
+      Deposit.returned => '$what${format.comma}${say.depositBack(_money)}',
+      Deposit.kept => '$what${format.comma}${say.depositKept(_money)}',
       _ => what,
     };
   }
@@ -232,11 +237,11 @@ class _KeyRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '${format.day(booking.start)}, ${format.time(booking.start)}',
+          '${format.day(booking.start)}${format.comma}${format.time(booking.start)}',
           style: big ? text.headlineSmall : (size == _Size.over ? text.bodyMedium : text.titleMedium),
         ),
         Text(
-          [service?.name[lang], person?.name[lang]].nonNulls.join(', '),
+          [service?.name[lang], person?.name[lang]].nonNulls.join(format.comma),
           style: (size == _Size.over ? text.bodySmall : text.bodyMedium)?.copyWith(color: soft),
         ),
         if (!live || !sure) ...[
@@ -260,7 +265,7 @@ class _KeyRow extends StatelessWidget {
         ],
         if (live && !lost)
           if (!sure)
-            InkTextButton(label: say.hangBack, onTap: () => onSure(true))
+            InkTextButton(label: say.hangBack, onTap: waits ? null : () => onSure(true))
           else ...[
             const SizedBox(height: 8),
             Semantics(
@@ -268,7 +273,7 @@ class _KeyRow extends StatelessWidget {
               child: Text(_promise, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
             ),
             const SizedBox(height: 8),
-            FilledButton(onPressed: busy ? null : onHandBack, style: inkFilled, child: Text(say.hangBack, textAlign: TextAlign.center)),
+            FilledButton(onPressed: waits ? null : onHandBack, style: inkFilled, child: Text(say.hangBack, textAlign: TextAlign.center)),
             InkTextButton(label: say.keepIt, onTap: busy ? null : () => onSure(false)),
           ],
       ],

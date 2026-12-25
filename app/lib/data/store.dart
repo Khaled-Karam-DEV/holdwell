@@ -35,9 +35,14 @@ class DayKeys {
   final int left;
 }
 
+/// A question without an answer may still be on its way to the shop. For this long, "still booked"
+/// is not a no.
+const _mayStillArrive = Duration(minutes: 1);
+const _askAgain = Duration(seconds: 10);
+
 /// How hanging one key back is going. Shown beside that key.
 class HandBack {
-  const HandBack(this.id, {this.busy = false, this.checking = false, this.done = false, this.problem, this.unknown = false});
+  const HandBack(this.id, {this.busy = false, this.checking = false, this.done = false, this.problem, this.unknown = false, this.lostAt});
   final String id;
 
   /// Sent, and no answer yet.
@@ -48,6 +53,12 @@ class HandBack {
   final bool done;
   final Problem? problem;
   final bool unknown;
+
+  /// When the answer was given up, on the phone's clock.
+  final DateTime? lostAt;
+
+  /// Nothing else can be hung back until this one is known.
+  bool get open => busy || checking;
 }
 
 /// Central state for the wall, held key, yours, and my keys.
@@ -119,7 +130,7 @@ class WallStore extends ChangeNotifier {
   bool _visible = true;
   int _busySeq = 0;
   int _mineSeq = 0;
-  Timer? _tickTimer;
+  Timer? _tickTimer, _askTimer;
   void Function()? _unwatch;
 
   Lang get lang => _lang;
@@ -424,6 +435,8 @@ class WallStore extends ChangeNotifier {
       // What became of it is the answer: hung back after all, or cancelled by the shop meanwhile.
       _hand = HandBack(hand.id, done: true);
     } else if (hand.checking) {
+      final lostAt = hand.lostAt;
+      if (row != null && lostAt != null && _now().difference(lostAt) < _mayStillArrive) return;
       _hand = row == null ? null : HandBack(hand.id, problem: hand.problem, unknown: hand.unknown);
     }
   }
@@ -431,7 +444,7 @@ class WallStore extends ChangeNotifier {
   /// Hangs a paid or promised key back. The database decides about the deposit, and its answer is what
   /// the list shows.
   Future<void> handBack(String id) async {
-    if (_hand?.busy ?? false) return;
+    if (_hand?.open ?? false) return;
     _hand = HandBack(id, busy: true);
     _notify();
     try {
@@ -447,12 +460,25 @@ class WallStore extends ChangeNotifier {
       if (_disposed) return;
       final problem = e is Refused ? e.problem : null;
       final surelyNot = _saidNo(e) || (e is Refused && !e.sent);
-      _hand = HandBack(id, checking: !surelyNot, problem: problem, unknown: problem == null);
+      _hand = HandBack(id, checking: !surelyNot, problem: problem, unknown: problem == null, lostAt: _now());
+      if (!surelyNot) _keepAsking();
+      _tellVisible();
+      _notify();
       // It may have been saved, or the shop said no because the key has changed.
       await refreshMine();
     }
     _tellVisible();
     _notify();
+  }
+
+  /// The regular check is too slow for somebody who waits. It goes on alone when the shop stays silent.
+  void _keepAsking() {
+    _askTimer?.cancel();
+    var left = _mayStillArrive.inSeconds ~/ _askAgain.inSeconds;
+    _askTimer = Timer.periodic(_askAgain, (t) {
+      if (!(_hand?.checking ?? false) || left-- == 0) return t.cancel();
+      if (_visible) unawaited(refreshMine());
+    });
   }
 
   /// What my keys says about a key to bring back, or about an answer that never came.
@@ -470,9 +496,9 @@ class WallStore extends ChangeNotifier {
       if (_confirmSent && heldSecondsLeft(side.booking) <= 0) return _expireLocalHold();
     } else if (side is SidePick) {
       final lost = _lostHold;
-      final live = _page == null ? const <Booking>[] : [
+      final live = [
         for (final b in rows)
-          if (b.status == Status.held && _isLive(b) && (restore || (lost != null && lost.isFor(b.serviceId, b.personId, b.start)))) b,
+          if (_page != null && b.status == Status.held && _isLive(b) && (restore || (lost != null && lost.isFor(b.serviceId, b.personId, b.start)))) b,
       ]..sort((a, b) => b.madeAt.compareTo(a.madeAt));
       if (live.isNotEmpty) {
         _clearNotes();
@@ -667,7 +693,7 @@ class WallStore extends ChangeNotifier {
   void setTab(int index) {
     if (_tab == index) return;
     _tab = index;
-    if (!(_hand?.busy ?? false) && !(_hand?.checking ?? false)) _hand = null;
+    if (!(_hand?.open ?? false)) _hand = null;
     _tellVisible();
     if (index == 0) unawaited(refreshBusy());
     if (index == 1 || _checking) unawaited(refreshMine());
@@ -874,6 +900,7 @@ class WallStore extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _stopTick();
+    _askTimer?.cancel();
     _unwatch?.call();
     super.dispose();
   }

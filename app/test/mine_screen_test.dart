@@ -206,6 +206,55 @@ void main() {
     expect(find.byType(FilledButton), findsNothing);
   });
 
+  testWidgets('hanging back that reaches the shop late is found by itself, and never called unchanged', (t) async {
+    await open(t);
+    shop.refuse = const Refused(Problem.offline);
+    await press(t, inRow('k1', find.text('Hang it back')));
+    await press(t, inRow('k1', find.widgetWithText(FilledButton, 'Hang it back')));
+    final checking = inRow('k1', find.text(Say.of(Lang.en).checking));
+    expect(checking, findsOneWidget);
+    expect(t.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull, reason: 'one question at a time');
+    await t.tap(inRow('k2', find.text('Hang it back')));
+    await t.pump();
+    expect(inRow('k2', find.byType(FilledButton)), findsNothing, reason: 'the other key waits too');
+
+    now = monday.add(const Duration(seconds: 25));
+    shop.rows = [as(first, Status.handedBack, Deposit.returned), free];
+    await t.pump(const Duration(seconds: 11));
+    await t.pumpAndSettle();
+    expect(inRow('k1', find.text('Hung back, EGP 150 returned')), findsOneWidget);
+    final reads = shop.reads;
+    await t.pump(const Duration(minutes: 5));
+    expect(shop.reads, reads, reason: 'known, so nobody asks any more');
+  });
+
+  testWidgets('hanging back that never arrived says so after a minute, by itself', (t) async {
+    await open(t);
+    shop.refuse = const Refused(Problem.offline);
+    await press(t, inRow('k1', find.text('Hang it back')));
+    await press(t, inRow('k1', find.widgetWithText(FilledButton, 'Hang it back')));
+    const no = 'No connection. Nothing was changed, so you can try again.';
+    for (var s = 10; s <= 70; s += 10) {
+      expect(find.text(no), findsNothing, reason: '$s s');
+      now = monday.add(Duration(seconds: s));
+      await t.pump(const Duration(seconds: 10));
+      await t.pump();
+      if (s >= 60) break;
+    }
+    expect(inRow('k1', find.text(no)), findsOneWidget);
+    expect(t.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNotNull);
+  });
+
+  testWidgets('Arabic lines have Arabic commas', (t) async {
+    await open(t, lang: Lang.ar, height: 1600);
+    now = now.add(const Duration(days: 7));
+    shop.cut();
+    await open(t, lang: Lang.ar, height: 1600);
+    final lines = [for (final x in t.widgetList<RichText>(find.byType(RichText))) x.text.toPlainText()];
+    expect(lines.where((l) => l.contains('،')).length, greaterThan(6));
+    expect(lines.where((l) => l.contains(',')), isEmpty);
+  });
+
   testWidgets('without a signal: the keys, when they were checked, and hanging back changes nothing', (t) async {
     await open(t);
     expect(find.text('Last checked: Monday 12:00\u00a0PM'), findsOneWidget);

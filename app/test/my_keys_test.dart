@@ -4,11 +4,22 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holdwell/data/demo.dart';
+import 'package:holdwell/data/demo_repo.dart';
 import 'package:holdwell/data/store.dart';
 import 'package:holdwell/data/types.dart';
 import 'package:holdwell/keep/prefs.dart';
 
 import 'keys.dart';
+
+/// A phone that is slow to read what it saved.
+class _SlowKeep extends MemoryKeepStore {
+  final gate = Completer<void>();
+  @override
+  Future<SavedKeys?> readKeys() async {
+    await gate.future;
+    return super.readKeys();
+  }
+}
 
 Future<void> _settle() => Future<void>.delayed(const Duration(milliseconds: 5));
 
@@ -264,6 +275,89 @@ void main() {
       }
     });
 
+    test('one "still booked" is not a no: it may be on its way, for a minute', () async {
+      for (final (error, problem, unknown) in <(Object, Problem?, bool)>[
+        (const Refused(Problem.offline), Problem.offline, false),
+        (const FormatException(), null, true),
+      ]) {
+        now = monday;
+        shop = ScriptedShop(rows: [first, second]);
+        final s = await open();
+        s.setTab(1);
+        shop.refuse = error;
+        await s.handBack('k1');
+        expect([s.hand!.checking, s.hand!.done], [true, false]);
+        now = monday.add(const Duration(seconds: 59));
+        await s.refreshMine();
+        expect(s.hand!.checking, isTrue);
+        expect(shop.visible.last, isTrue, reason: 'still open, so it keeps asking');
+        now = monday.add(const Duration(seconds: 60));
+        await s.refreshMine();
+        expect([s.hand!.checking, s.hand!.problem, s.hand!.unknown], [false, problem, unknown]);
+      }
+    });
+
+    test('says that there is no answer before it asks again', () async {
+      final s = await open();
+      shop.loseAnswer = const Refused(Problem.offline);
+      final gate = shop.holdMine = Completer();
+      final seen = <bool>[];
+      s.addListener(() => seen.add(s.hand?.checking ?? false));
+      final asking = s.handBack('k1');
+      await _settle();
+      expect(seen.last, isTrue);
+      gate.complete();
+      await asking;
+      expect(s.hand!.done, isTrue);
+    });
+
+    test('says nothing any more once the sign-in is lost, because nobody can know', () async {
+      final s = await open();
+      shop.loseAnswer = const Refused(Problem.offline);
+      shop.mineError = const Refused(Problem.offline);
+      await s.handBack('k1');
+      shop
+        ..mend()
+        ..who = null;
+      now = now.add(const Duration(minutes: 2));
+      await s.refreshMine();
+      expect([s.hand, ids(s.lostKeys)], [null, ['k1', 'k2']]);
+    });
+
+    test('of another key waits until the first one is known', () async {
+      final s = await open();
+      shop.refuse = const Refused(Problem.offline);
+      await s.handBack('k1');
+      await s.handBack('k2');
+      expect([shop.handed, s.hand!.id, s.hand!.checking], [['k1'], 'k1', true]);
+      now = now.add(const Duration(minutes: 1));
+      await s.refreshMine();
+      await s.handBack('k2');
+      expect([shop.handed, s.hand!.id, s.hand!.done], [['k1', 'k2'], 'k2', true]);
+    });
+
+    test('goes on while the screen is left, and a read in between settles nothing', () async {
+      final s = await open();
+      s.setTab(1);
+      await _settle();
+      final gate = shop.holdBack = Completer();
+      final asking = s.handBack('k1');
+      s
+        ..setTab(0)
+        ..setTab(1);
+      await _settle();
+      // The shop did it, and its answer is still on the way.
+      final booked = shop.rows;
+      shop.rows = [as(first, Status.handedBack, Deposit.returned), second];
+      await s.refreshMine();
+      expect([s.hand?.id, s.hand?.busy, s.hand?.done], ['k1', true, false]);
+      shop.rows = booked;
+      shop.loseAnswer = const Refused(Problem.offline);
+      gate.complete();
+      await asking;
+      expect([s.hand!.done, s.mine!.first.status], [true, Status.handedBack]);
+    });
+
     test('that never arrived says so once the shop answered, and may still arrive later', () async {
       for (final (error, problem, unknown) in <(Object, Problem?, bool)>[
         (const Refused(Problem.offline), Problem.offline, false),
@@ -273,6 +367,8 @@ void main() {
         final s = await open();
         shop.refuse = error;
         await s.handBack('k1');
+        now = now.add(const Duration(minutes: 1));
+        await s.refreshMine();
         expect([s.hand!.checking, s.hand!.problem, s.hand!.unknown], [false, problem, unknown]);
         shop.rows = [as(first, Status.handedBack, Deposit.returned), second];
         await s.refreshMine();
@@ -301,6 +397,89 @@ void main() {
       await old;
       expect(s.mine!.first.status, Status.handedBack);
     });
+  });
+
+  test('a first start without a signal is no connection, not something unknown', () async {
+    // Nobody signed in yet, so my keys answers without asking anyone.
+    shop
+      ..who = null
+      ..cut();
+    final s = await open();
+    expect([s.wallOffline, s.unexpectedError, s.mineError], [true, false, null]);
+  });
+
+  test('the keys are read also when the shop page fails', () async {
+    await open();
+    shop
+      ..rows = [second]
+      ..pageError = const Refused(Problem.offline);
+    final s = await open();
+    expect([ids(s.mine), s.mineError, s.unexpectedError, s.wallOffline], [['k2'], null, false, true]);
+  });
+
+  test('a held key waits for the shop page, there is no sheet without it', () async {
+    shop
+      ..rows = [Booking.of({...second.toJson(), 'status': 'held', 'deposit_state': 'due', 'hold_until': monday.add(const Duration(minutes: 9)).toIso8601String()})]
+      ..pageError = const Refused(Problem.offline);
+    final s = await open();
+    expect(s.side, isA<SidePick>());
+    shop.mend();
+    await s.tryAgain();
+    await _settle();
+    expect(s.side, isA<SideHeld>());
+  });
+
+  test('opening My keys, or a tapped reminder, reads them again', () async {
+    final s = await open();
+    var before = shop.reads;
+    s.setTab(1);
+    await _settle();
+    expect(shop.reads, before + 1);
+    before = shop.reads;
+    s.openMine();
+    await _settle();
+    expect(shop.reads, before + 1, reason: 'also when it is open already');
+  });
+
+  test('a tapped reminder closes Yours, and leaves a key in hand on top', () async {
+    final s = WallStore(repo: DemoRepo(now: () => now), keep: keep, initialLang: Lang.en, now: () => now);
+    addTearDown(s.dispose);
+    await s.start();
+    Future<void> take() async {
+      final hook = s.currentDay!.hooks.firstWhere((h) => h.free.isNotEmpty);
+      await s.take(hook.at!, demoPage.people.firstWhere((p) => p.id == hook.free.first));
+    }
+
+    await take();
+    await s.confirm('Mona', '');
+    expect(s.side, isA<SideYours>());
+    s.openMine();
+    expect([s.side is SidePick, s.tab], [true, 1]);
+    s.setTab(0);
+    await take();
+    s.openMine();
+    expect([s.side is SideHeld, s.tab], [true, 1]);
+  });
+
+  test('an answer that comes before the saved copy was read is not asked for', () async {
+    final slow = _SlowKeep()..savedKeys = SavedKeys(page: demoPage, keys: [first], lost: const [], customer: 'mona', checkedAt: monday).write();
+    final s = WallStore(repo: shop, keep: slow, initialLang: Lang.en, now: () => now);
+    addTearDown(s.dispose);
+    final starting = s.start();
+    await _settle();
+    await s.refreshMine();
+    expect([shop.reads, s.mine], [0, null]);
+    slow.gate.complete();
+    await starting;
+    expect(ids(s.mine), ['k1', 'k2']);
+  });
+
+  test("the time of the last answer is the shop's, from three seconds of difference", () async {
+    for (final (off, seen) in [(1, 0), (3, 3), (660, 660)]) {
+      shop = ScriptedShop(rows: [first])..clock = monday.add(Duration(seconds: off));
+      keep = MemoryKeepStore();
+      expect((await open()).checkedAt, monday.add(Duration(seconds: seen)), reason: '$off s');
+    }
   });
 
   test('coming back to the app reads the keys', () async {
