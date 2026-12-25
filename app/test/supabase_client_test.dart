@@ -159,7 +159,10 @@ void main() {
   Ask ask(String id) => Ask(serviceId: 's', personId: 'p', start: start, lang: Lang.ar, requestId: id);
   Matcher refused(Problem p) => throwsA(isA<Refused>().having((e) => e.problem, 'problem', p));
 
-  Future<void> open() async {
+  Matcher lost({required bool sent}) =>
+      throwsA(isA<Refused>().having((e) => (e.problem, e.sent), 'problem and sent', (Problem.offline, sent)));
+
+  Future<void> open({Duration timeout = const Duration(milliseconds: 400)}) async {
     HttpOverrides.global = null; // the test binding blocks even this computer
     SharedPreferences.setMockInitialValues({});
     server = _Server();
@@ -168,7 +171,7 @@ void main() {
       url: server.url,
       publishableKey: 'made-up',
       slug: 'naseem',
-      timeout: const Duration(milliseconds: 400),
+      timeout: timeout,
     );
   }
 
@@ -179,7 +182,7 @@ void main() {
   }
 
   group('with a server', () {
-    setUp(open);
+    setUp(() => open());
     tearDown(close);
 
     test('two first taps become one customer, and looking makes none', () async {
@@ -248,10 +251,8 @@ void main() {
       await expectLater(repo.hold(ask('1')), refused(Problem.offline));
     });
 
-    test('hanging back knows if the question left the phone', () async {
+    test('hanging back without an answer may have arrived', () async {
       await repo.hold(ask('1'));
-      Matcher lost({required bool sent}) =>
-          throwsA(isA<Refused>().having((e) => (e.problem, e.sent), 'problem and sent', (Problem.offline, sent)));
       server.broken['hand_back'] = (0, '');
       await expectLater(repo.handBack('b1'), lost(sent: true));
       server.broken['hand_back'] = (502, '<html>Bad gateway</html>');
@@ -259,9 +260,6 @@ void main() {
       server.broken.clear();
       expect((await repo.handBack('b1')).id, 'b1');
       expect(server.bodies['hand_back'], {'p_id': 'b1'});
-      await server.stop();
-      await Future<void>.delayed(const Duration(milliseconds: 100)); // the open line notices
-      await expectLater(repo.handBack('b1'), lost(sent: false));
     });
 
     test('says who my keys are about', () async {
@@ -301,6 +299,16 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 600));
       expect(told, 2);
     });
+  });
+
+  test('hanging back with no way to the shop never left the phone', () async {
+    // Windows needs two seconds to say that nobody listens.
+    await open(timeout: const Duration(seconds: 8));
+    await repo.hold(ask('1'));
+    await server.stop();
+    await Future<void>.delayed(const Duration(milliseconds: 100)); // the open line notices
+    await expectLater(repo.handBack('b1'), lost(sent: false));
+    await close();
   });
 
   testWidgets('checks every 30 seconds, but not while the wall is hidden', (t) async {
