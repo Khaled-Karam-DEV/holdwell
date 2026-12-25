@@ -18,7 +18,7 @@ Booking for a hair studio, where every free time is a key on the wall and a depo
 | **The problem** | Empty chairs from people who book and don't come, and one time sold twice |
 | **Runs on** | Any browser, and an Android app for the customers. English and Arabic |
 | **Built with** | React, TypeScript, Motion, Flutter, Supabase (PostgreSQL) |
-| **Tested** | 363 automated checks, run on every push. [![CI](https://github.com/Khaled-Karam-DEV/holdwell/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Khaled-Karam-DEV/holdwell/actions/workflows/ci.yml) |
+| **Tested** | 364 automated checks, run on every push. [![CI](https://github.com/Khaled-Karam-DEV/holdwell/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Khaled-Karam-DEV/holdwell/actions/workflows/ci.yml) |
 | **About** | A personal project, with no client behind it |
 
 ## What's in it
